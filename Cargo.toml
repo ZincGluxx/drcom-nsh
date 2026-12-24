@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/ZincGluxx/drcom-nsh"
+authors = ["ZincGlux"]
+
+[workspace.dependencies]
+drcom-core = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
+drcom-service = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
+drcom-ipc = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
+drcom-update = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
+drcom-nsh-proto = { path = "crates/drcom-nsh-proto" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.2"
+
+# Shipping release profile.
+#
+# Not set on purpose:
+#   * `panic = "abort"` would skip destructors on exit, risking orphaned shell
+#     tray icons and skipping clean shutdown hooks.
+#   * `opt-level = "s"` trades CPU for size; polling/keep-alive loops are
+#     latency-sensitive, so `3` stays.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
