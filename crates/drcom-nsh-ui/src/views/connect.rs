@@ -1,14 +1,16 @@
-//! `ConnectView` (Tab 0): offline login, saved-account hero, connecting progress strip,
-//! online duration timer with `OnTonal` balance button (audit C1), `校园网之窗`,
-//! and the rare `disconnect_copy` easter egg.
+//! `ConnectView` (Tab 0): Pencil-aligned S1/S2/S3/S4 layouts with 8-lobe Scallop
+//! emblems, 56px MD3 filled inputs (inline `"显示"` / `"隐藏"`), `OnTonal` balance
+//! button, `校园网之窗`, and rare `disconnect_copy` easter egg.
 
 use drcom_service::Command;
 use nsh_core::prelude::*;
 
 use crate::components::{
-    ButtonKind, GroupPos, SegmentPos, action_button, failure_banner, info_row, input_field,
-    mac_mismatch_banner, progress_strip, tonal_panel,
+    ButtonKind, GroupPos, SegmentPos, action_button, action_button_full, action_button_icon,
+    failure_banner, info_row_icon, input_field, input_field_with_action, mac_mismatch_banner,
+    password_toggle_chip, progress_strip, tonal_panel,
 };
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::ipc_client::BackendClient;
 use crate::state::{AppState, connection_phase_id, format_online_clock, mask_account, mask_ip};
 use crate::theme::radii;
@@ -73,7 +75,6 @@ fn offline_section(
     let client_sync_bal = client.clone();
     let compact_hero = compact.clone();
     let compact_hint = compact.clone();
-    let compact_btn = compact.clone();
     let compact_bal = compact.clone();
 
     let pw_ref = state.pw_input_ref;
@@ -91,40 +92,30 @@ fn offline_section(
             move || {
                 view()
                     .w_full()
-                    .h(px(64.0))
+                    .h(px(68.0))
                     .flex_row()
                     .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        view()
-                            .w(px(56.0))
-                            .h(px(56.0))
-                            .rounded(px(20.0))
-                            .items_center()
-                            .justify_center()
-                            .bg(move || state.tokens().primary_container.to_adaptive())
-                            .child(
-                                text("◉")
-                                    .text_size(px(26.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(move || {
-                                        state.tokens().on_primary_container.to_adaptive()
-                                    }),
-                            ),
-                    )
+                    .gap(px(14.0))
+                    .child(scallop_emblem(
+                        Icon::Wifi,
+                        64.0,
+                        move || state.tokens().primary_container,
+                        move || state.tokens().on_primary_container,
+                    ))
                     .child(
                         view()
                             .flex_1()
-                            .gap(px(2.0))
+                            .gap(px(3.0))
                             .child(
                                 text("连接校园网")
-                                    .text_size(px(24.0))
+                                    .text_size(px(26.0))
                                     .font_weight(FontWeight::BOLD)
                                     .text_color(move || state.tokens().heading_text.to_adaptive()),
                             )
                             .child(
                                 text(move || state.snapshot.get().connection.detail)
-                                    .text_size(px(12.0))
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
                                     .text_color(move || state.tokens().body_text.to_adaptive())
                                     .number_of_lines(2),
                             ),
@@ -138,37 +129,51 @@ fn offline_section(
             tonal_panel(
                 state,
                 |t| t.primary_container,
-                14.0,
+                16.0,
                 16.0,
                 view()
                     .w_full()
-                    .gap(px(8.0))
+                    .gap(px(12.0))
                     .child(
                         view()
                             .flex_row()
                             .items_center()
-                            .gap(px(6.0))
-                            .child(text("●").text_size(px(10.0)).text_color(move || {
-                                state.tokens().on_primary_container.to_adaptive()
-                            }))
+                            .gap(px(14.0))
+                            .child(scallop_emblem(
+                                Icon::Person,
+                                60.0,
+                                move || state.tokens().accent,
+                                move || state.tokens().primary_button_text,
+                            ))
                             .child(
-                                text("已保存账号")
-                                    .text_size(px(12.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(move || {
-                                        state.tokens().on_primary_container.to_adaptive()
-                                    }),
-                            ),
-                    )
-                    .child(
-                        text(move || mask_account(&state.saved_username.get()))
-                            .text_size(px(28.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(move || state.tokens().on_primary_container.to_adaptive()),
+                                view()
+                                    .flex_1()
+                                    .gap(px(2.0))
+                                    .child(
+                                        text("已保存账号")
+                                            .text_size(px(12.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(move || {
+                                                state.tokens().on_primary_container.to_adaptive()
+                                            }),
+                                    )
+                                    .child(
+                                        text(move || mask_account(&state.saved_username.get()))
+                                            .text_size(px(24.0))
+                                            .font_weight(FontWeight::BOLD)
+                                            .text_color(move || {
+                                                state.tokens().on_primary_container.to_adaptive()
+                                            }),
+                                    ),
+                            )
+                            .child(vector_icon(Icon::VerifiedUser, 24.0, move || {
+                                state.tokens().on_primary_container
+                            })),
                     )
                     .child(
                         text(move || state.snapshot.get().connection.detail)
-                            .text_size(px(12.0))
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::MEDIUM)
                             .text_color(move || state.tokens().on_primary_container.to_adaptive()),
                     )
                     .child(
@@ -181,7 +186,7 @@ fn offline_section(
                                     state,
                                     "切换账号",
                                     ButtonKind::OnTonal,
-                                    34.0,
+                                    40.0,
                                     GroupPos::Left,
                                     || false,
                                     "btn-switch-account",
@@ -199,7 +204,7 @@ fn offline_section(
                                     state,
                                     "重新输入密码",
                                     ButtonKind::OnTonal,
-                                    34.0,
+                                    40.0,
                                     GroupPos::Right,
                                     || false,
                                     "btn-reenter-password",
@@ -222,7 +227,7 @@ fn offline_section(
             let client_sub = client_submit_pw.clone();
             view()
                 .w_full()
-                .gap(px(8.0))
+                .gap(px(10.0))
                 .child(when(
                     move || {
                         !state.saved_username.get().trim().is_empty()
@@ -261,43 +266,18 @@ fn offline_section(
                         pw_ref.focus();
                     },
                 ))
-                .child(
-                    view()
-                        .w_full()
-                        .flex_row()
-                        .items_end()
-                        .gap(px(6.0))
-                        .child(view().flex_1().child(input_field(
-                            state,
-                            "密码",
-                            "请输入密码",
-                            move || state.password.get(),
-                            move || !state.show_password.get(),
-                            Some(&pw_ref),
-                            "input-password",
-                            move |v| state.password.set(v.to_owned()),
-                            move |_| state.submit_login(&client_sub),
-                        )))
-                        .child(
-                            action_button(
-                                state,
-                                move || {
-                                    if state.show_password.get() {
-                                        "隐藏"
-                                    } else {
-                                        "显示"
-                                    }
-                                },
-                                ButtonKind::Secondary,
-                                34.0,
-                                GroupPos::Single,
-                                || false,
-                                "btn-toggle-pw",
-                                move || state.show_password.update(|v| *v = !*v),
-                            )
-                            .w(px(54.0)),
-                        ),
-                )
+                .child(input_field_with_action(
+                    state,
+                    "密码",
+                    "请输入密码",
+                    move || state.password.get(),
+                    move || !state.show_password.get(),
+                    Some(&pw_ref),
+                    "input-password",
+                    move |v| state.password.set(v.to_owned()),
+                    move |_| state.submit_login(&client_sub),
+                    Some(password_toggle_chip(state)),
+                ))
         },
     );
 
@@ -306,8 +286,9 @@ fn offline_section(
         .flex_row()
         .items_center()
         .gap(px(8.0))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Wifi,
             move || {
                 let s = state.snapshot.get();
                 if s.network_editor.busy {
@@ -319,7 +300,7 @@ fn offline_section(
                 }
             },
             ButtonKind::Primary,
-            if compact_btn() { 48.0 } else { 52.0 },
+            56.0,
             GroupPos::Single,
             move || state.snapshot.get().network_editor.busy,
             "btn-connect",
@@ -329,12 +310,14 @@ fn offline_section(
             move || !state.use_saved.get(),
             move || {
                 let c_save = client_save_btn.clone();
-                view().w(px(102.0)).child(action_button(
+                view().w(px(108.0)).child(action_button_full(
                     state,
+                    None,
                     "保存账号",
                     ButtonKind::Tonal,
-                    52.0,
+                    56.0,
                     GroupPos::Single,
+                    Some(radii::BANNER),
                     move || state.snapshot.get().network_editor.busy,
                     "btn-save-account",
                     move || state.save_account(&c_save),
@@ -342,9 +325,38 @@ fn offline_section(
             },
         ));
 
+    let security_hint = when(
+        move || !compact_hint() && !state.use_saved.get() && !has_failure(state),
+        move || {
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .gap(px(6.0))
+                .child(vector_icon(Icon::Lock, 15.0, move || {
+                    state.tokens().body_text
+                }))
+                .child(
+                    text(move || {
+                        state
+                            .snapshot
+                            .get()
+                            .settings
+                            .config_status
+                            .unwrap_or_else(|| "保存账号后，密码将存入系统安全存储".into())
+                    })
+                    .flex_1()
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || state.tokens().body_text.to_adaptive())
+                    .number_of_lines(1),
+                )
+        },
+    );
+
     let adapter_card = view()
         .w_full()
-        .min_h(px(56.0))
+        .min_h(px(62.0))
         .bg(move || state.tokens().surface_subtle.to_adaptive())
         .rounded(px(radii::CARD))
         .px(px(12.0))
@@ -352,24 +364,11 @@ fn offline_section(
         .flex_row()
         .items_center()
         .gap(px(10.0))
-        .child(
-            view()
-                .w(px(32.0))
-                .h(px(32.0))
-                .rounded(px(10.0))
-                .items_center()
-                .justify_center()
-                .bg(move || state.tokens().surface_container.to_adaptive())
-                .child(
-                    text("◈")
-                        .text_size(px(15.0))
-                        .text_color(move || state.tokens().accent.to_adaptive()),
-                ),
-        )
+        .child(vector_icon(Icon::Lan, 22.0, move || state.tokens().accent))
         .child(
             view()
                 .flex_1()
-                .gap(px(1.0))
+                .gap(px(2.0))
                 .child(
                     text(move || {
                         let a = state.snapshot.get().adapter;
@@ -379,22 +378,24 @@ fn offline_section(
                             "未找到可用网卡".into()
                         }
                     })
-                    .text_size(px(13.0))
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(move || state.tokens().heading_text.to_adaptive())
                     .number_of_lines(1),
                 )
                 .child(
-                    text(move || format!("IPv4  {}", state.snapshot.get().adapter.ipv4))
-                        .text_size(px(11.5))
+                    text(move || format!("IPv4   {}", state.snapshot.get().adapter.ipv4))
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(move || state.tokens().body_text.to_adaptive()),
                 ),
         )
-        .child(action_button(
+        .child(action_button_icon(
             state,
+            Icon::Refresh,
             "刷新",
             ButtonKind::Ghost,
-            30.0,
+            36.0,
             GroupPos::Single,
             || false,
             "btn-refresh-adapter",
@@ -407,10 +408,13 @@ fn offline_section(
             let c_bal = client_sync_bal.clone();
             view()
                 .w_full()
+                .h(px(40.0))
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .px(px(4.0))
+                .gap(px(10.0))
+                .child(vector_icon(Icon::Wallet, 19.0, move || {
+                    state.tokens().body_text
+                }))
                 .child(
                     text(move || {
                         let b = state.snapshot.get().balance;
@@ -420,14 +424,17 @@ fn offline_section(
                             "尚未同步余额".into()
                         }
                     })
-                    .text_size(px(12.0))
+                    .flex_1()
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(move || state.tokens().body_text.to_adaptive()),
                 )
-                .child(action_button(
+                .child(action_button_icon(
                     state,
+                    Icon::Sync,
                     "同步余额",
                     ButtonKind::Ghost,
-                    28.0,
+                    36.0,
                     GroupPos::Single,
                     || false,
                     "btn-sync-balance-offline",
@@ -440,26 +447,12 @@ fn offline_section(
 
     view()
         .w_full()
-        .gap(px(8.0))
+        .gap(px(10.0))
         .child(hero_or_failure)
         .child(saved_card)
         .child(credentials_form)
         .child(cta_row)
-        .child(when(
-            move || !compact_hint() && !state.use_saved.get() && !has_failure(state),
-            move || {
-                text(move || {
-                    state
-                        .snapshot
-                        .get()
-                        .settings
-                        .config_status
-                        .unwrap_or_else(|| "保存账号后，密码将存入系统安全存储".into())
-                })
-                .text_size(px(11.5))
-                .text_color(move || state.tokens().body_text.to_adaptive())
-            },
-        ))
+        .child(security_hint)
         .child(adapter_card)
         .child(balance_bar)
 }
@@ -476,31 +469,25 @@ fn connecting_section(state: AppState, client: BackendClient) -> impl IntoElemen
             16.0,
             view()
                 .w_full()
-                .gap(px(10.0))
+                .gap(px(12.0))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
-                        .gap(px(10.0))
-                        .child(
-                            view()
-                                .w(px(36.0))
-                                .h(px(36.0))
-                                .rounded(px(12.0))
-                                .items_center()
-                                .justify_center()
-                                .bg(move || state.tokens().primary_container.to_adaptive())
-                                .child(text("⟳").text_size(px(18.0)).text_color(move || {
-                                    state.tokens().on_primary_container.to_adaptive()
-                                })),
-                        )
+                        .gap(px(12.0))
+                        .child(scallop_emblem(
+                            Icon::Sync,
+                            44.0,
+                            move || state.tokens().primary_container,
+                            move || state.tokens().on_primary_container,
+                        ))
                         .child(
                             view()
                                 .flex_1()
                                 .gap(px(2.0))
                                 .child(
                                     text(move || state.snapshot.get().connection.state_text)
-                                        .text_size(px(19.0))
+                                        .text_size(px(20.0))
                                         .font_weight(FontWeight::BOLD)
                                         .text_color(move || {
                                             state.tokens().heading_text.to_adaptive()
@@ -508,7 +495,7 @@ fn connecting_section(state: AppState, client: BackendClient) -> impl IntoElemen
                                 )
                                 .child(
                                     text(move || state.snapshot.get().connection.detail)
-                                        .text_size(px(12.0))
+                                        .text_size(px(12.5))
                                         .text_color(move || state.tokens().body_text.to_adaptive()),
                                 ),
                         ),
@@ -523,10 +510,10 @@ fn connecting_section(state: AppState, client: BackendClient) -> impl IntoElemen
                         if phase == 5 {
                             "正在等待可用的网络连接"
                         } else {
-                            "网卡就绪 › 认证握手 › 建立保活"
+                            "网卡就绪  ›  认证握手  ›  建立保活"
                         }
                     })
-                    .text_size(px(11.5))
+                    .text_size(px(12.0))
                     .text_color(move || state.tokens().body_text.to_adaptive()),
                 ),
         ))
@@ -571,34 +558,23 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
         16.0,
         view()
             .w_full()
-            .gap(px(10.0))
+            .gap(px(8.0))
             .child(
                 view()
                     .w_full()
                     .flex_row()
                     .items_center()
-                    .gap(px(12.0))
-                    .child(
-                        view()
-                            .w(px(54.0))
-                            .h(px(54.0))
-                            .rounded(px(18.0))
-                            .items_center()
-                            .justify_center()
-                            .bg(move || state.tokens().accent.to_adaptive())
-                            .child(
-                                text("✓")
-                                    .text_size(px(26.0))
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_color(move || {
-                                        state.tokens().primary_button_text.to_adaptive()
-                                    }),
-                            ),
-                    )
+                    .gap(px(14.0))
+                    .child(scallop_emblem(
+                        Icon::Wifi,
+                        64.0,
+                        move || state.tokens().accent,
+                        move || state.tokens().primary_button_text,
+                    ))
                     .child(
                         view()
                             .flex_1()
-                            .gap(px(1.0))
+                            .gap(px(0.0))
                             .child(
                                 text(move || {
                                     format_online_clock(
@@ -606,7 +582,8 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                                     )
                                     .1
                                 })
-                                .text_size(px(11.5))
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::MEDIUM)
                                 .text_color(move || {
                                     state.tokens().on_primary_container.to_adaptive()
                                 }),
@@ -618,7 +595,7 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                                     )
                                     .0
                                 })
-                                .text_size(px(36.0))
+                                .text_size(px(40.0))
                                 .font_weight(FontWeight::BOLD)
                                 .tabular_nums()
                                 .text_color(move || {
@@ -628,13 +605,15 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                     )
                     .child(
                         view()
-                            .px(px(8.0))
-                            .py(px(4.0))
-                            .rounded(px(12.0))
+                            .h(px(28.0))
+                            .px(px(10.0))
+                            .rounded(px(99.0))
+                            .items_center()
+                            .justify_center()
                             .bg(move || state.tokens().tertiary_container.to_adaptive())
                             .child(
                                 text("UDP 保活")
-                                    .text_size(px(11.0))
+                                    .text_size(px(12.0))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || {
                                         state.tokens().on_tertiary_container.to_adaptive()
@@ -658,7 +637,7 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                                 "校园网在线".into()
                             }
                         })
-                        .text_size(px(15.0))
+                        .text_size(px(16.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(move || state.tokens().on_primary_container.to_adaptive()),
                     )
@@ -669,12 +648,12 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                         },
                         move || {
                             let c = client_bal_hero.clone();
-                            // Uses OnTonal variant fixing audit finding C1!
-                            action_button(
+                            action_button_icon(
                                 state,
+                                Icon::Sync,
                                 "同步余额",
                                 ButtonKind::OnTonal,
-                                30.0,
+                                38.0,
                                 GroupPos::Single,
                                 || false,
                                 "btn-sync-balance-hero",
@@ -688,31 +667,52 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
     let info_stack = view()
         .w_full()
         .gap(px(2.0))
-        .child(info_row(state, SegmentPos::Top, "账号", move || {
-            let active = state.active_username.get();
-            if active.is_empty() {
-                mask_account(&state.saved_username.get())
-            } else {
-                mask_account(&active)
-            }
-        }))
-        .child(info_row(state, SegmentPos::Middle, "网卡", move || {
-            state.snapshot.get().adapter.name
-        }))
-        .child(info_row(state, SegmentPos::Bottom, "IPv4", move || {
-            mask_ip(&state.snapshot.get().adapter.ipv4)
-        }));
+        .child(info_row_icon(
+            state,
+            SegmentPos::Top,
+            Some(Icon::Person),
+            "账号",
+            move || {
+                let active = state.active_username.get();
+                if active.is_empty() {
+                    mask_account(&state.saved_username.get())
+                } else {
+                    mask_account(&active)
+                }
+            },
+            34.0,
+        ))
+        .child(info_row_icon(
+            state,
+            SegmentPos::Middle,
+            Some(Icon::Lan),
+            "网卡",
+            move || state.snapshot.get().adapter.name,
+            34.0,
+        ))
+        .child(info_row_icon(
+            state,
+            SegmentPos::Bottom,
+            Some(Icon::Public),
+            "IPv4",
+            move || mask_ip(&state.snapshot.get().adapter.ipv4),
+            34.0,
+        ));
 
     let summary_row = view()
         .w_full()
+        .h(px(28.0))
         .flex_row()
         .items_center()
-        .justify_between()
-        .px(px(4.0))
+        .gap(px(6.0))
+        .child(vector_icon(Icon::CheckCircle, 19.0, move || {
+            state.tokens().tertiary
+        }))
         .child(
             text(move || state.conclusion_text())
                 .flex_1()
-                .text_size(px(12.0))
+                .text_size(px(13.0))
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(move || state.tokens().body_text.to_adaptive())
                 .number_of_lines(1),
         )
@@ -725,7 +725,8 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
                     .checked_at
                     .unwrap_or_else(|| "尚未检测".into())
             })
-            .text_size(px(11.5))
+            .text_size(px(12.0))
+            .font_weight(FontWeight::MEDIUM)
             .text_color(move || state.tokens().body_text.to_adaptive()),
         );
 
@@ -737,8 +738,9 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
         .flex_1()
         .on_mouse_enter(move |_: &MouseEvent| state.disconnect_hovered.set(true))
         .on_mouse_leave(move |_: &MouseEvent| state.disconnect_hovered.set(false))
-        .child(action_button(
+        .child(action_button_icon(
             state,
+            Icon::Power,
             move || {
                 let phase = connection_phase_id(state.snapshot.get().connection.phase);
                 if phase == 4 {
@@ -752,7 +754,7 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
             } else {
                 ButtonKind::Secondary
             },
-            46.0,
+            48.0,
             GroupPos::Single,
             move || connection_phase_id(state.snapshot.get().connection.phase) == 4,
             "btn-disconnect",
@@ -767,11 +769,12 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
         .child(when(
             move || !state.active_username.get().is_empty(),
             move || {
-                view().flex_1().child(action_button(
+                view().flex_1().child(action_button_icon(
                     state,
+                    Icon::OpenInNew,
                     "校园网之窗",
                     ButtonKind::Tonal,
-                    46.0,
+                    48.0,
                     GroupPos::Single,
                     move || connection_phase_id(state.snapshot.get().connection.phase) != 2,
                     "btn-open-portal",
@@ -788,12 +791,13 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
             state.snapshot.get().balance.note
         }
     })
-    .text_size(px(11.5))
+    .text_size(px(12.0))
+    .font_weight(FontWeight::MEDIUM)
     .text_color(move || state.tokens().body_text.to_adaptive());
 
     view()
         .w_full()
-        .gap(px(8.0))
+        .gap(px(6.0))
         .child(hero)
         .child(info_stack)
         .child(summary_row)
@@ -805,11 +809,12 @@ fn online_section(state: AppState, client: BackendClient) -> impl IntoElement {
             },
             move || {
                 let c = client_bal_low.clone();
-                action_button(
+                action_button_icon(
                     state,
+                    Icon::Sync,
                     "同步余额",
                     ButtonKind::Ghost,
-                    30.0,
+                    32.0,
                     GroupPos::Single,
                     || false,
                     "btn-sync-balance-low",

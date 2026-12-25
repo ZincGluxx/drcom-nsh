@@ -1,11 +1,15 @@
-//! `AppearanceView`: System/Light/Dark, 6 canonical MD3E presets,
-//! custom HEX/RGB bidirectional inputs with validation, live preview bar,
-//! `减少动态效果` switch, and `恢复默认`.
+//! `AppearanceView`: exact Pencil Page 07 (`zJNEU`) layout with ArrowBack,
+//! connected Primary+Check scheme/source selectors, `46×46` Palette scallop,
+//! `53×44` swatches (r: 14 selected + vector Check, r: 99 unselected),
+//! `64px` live preview card (`40×40` Wifi scallop), and `48px` footer buttons.
 
 use drcom_core::preferences::ColorSource;
 use nsh_core::prelude::*;
 
-use crate::components::{ButtonKind, GroupPos, SegmentPos, action_button, input_field, switch_row};
+use crate::components::{
+    ButtonKind, GroupPos, SegmentPos, action_button, action_button_icon, input_field, switch_row,
+};
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::ipc_client::BackendClient;
 use crate::state::AppState;
 use crate::theme::{PRESET_SEEDS, Rgb, is_light_swatch, preset_name, radii};
@@ -13,24 +17,28 @@ use crate::theme::{PRESET_SEEDS, Rgb, is_light_swatch, preset_name, radii};
 pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoElement {
     let header = view()
         .w_full()
+        .h(px(40.0))
         .flex_row()
         .items_center()
-        .justify_between()
-        .gap(px(8.0))
-        .child(view().w(px(48.0)).child(action_button(
-            state,
-            "←",
-            ButtonKind::Ghost,
-            34.0,
-            GroupPos::Single,
-            || false,
-            "btn-appearance-back",
-            move || state.cancel_appearance_editor(),
-        )))
+        .gap(px(10.0))
+        .child(
+            view()
+                .w(px(36.0))
+                .h(px(36.0))
+                .rounded(px(99.0))
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .test_id("btn-appearance-back")
+                .on_press(move || state.cancel_appearance_editor())
+                .child(vector_icon(Icon::ArrowBack, 22.0, move || {
+                    state.tokens().accent
+                })),
+        )
         .child(
             text("外观与颜色")
                 .flex_1()
-                .text_size(px(20.0))
+                .text_size(px(22.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || state.tokens().heading_text.to_adaptive()),
         )
@@ -38,14 +46,14 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
             state,
             "恢复默认",
             ButtonKind::Ghost,
-            32.0,
+            36.0,
             GroupPos::Single,
             || false,
             "btn-appearance-reset",
             move || state.reset_appearance_draft(),
         ));
 
-    // 3-way color scheme selector (System / Light / Dark)
+    // Connected 3-way color scheme selector (40px, active = Primary + Check).
     let scheme_bar = view()
         .w_full()
         .flex_row()
@@ -54,7 +62,7 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
         .child(scheme_btn(state, 1, "浅色", GroupPos::Middle))
         .child(scheme_btn(state, 2, "深色", GroupPos::Right));
 
-    // 3-way source selector (Theme / Wallpaper / Custom)
+    // Connected 3-way source selector (44px, active = Primary + Check).
     let source_bar = view()
         .w_full()
         .flex_row()
@@ -79,12 +87,7 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
         ));
 
     let preset_swatches = {
-        let mut row = view()
-            .w_full()
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .gap(px(6.0));
+        let mut row = view().w_full().flex_row().items_center().gap(px(10.0));
         for (name, hex) in PRESET_SEEDS {
             let rgb = Rgb::from_hex(*hex);
             let check_color = if is_light_swatch(rgb) {
@@ -94,24 +97,16 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
             };
             row = row.child(
                 view()
-                    .w(px(44.0))
+                    .flex_1()
                     .h(px(44.0))
                     .rounded(move || {
                         if state.draft_rgb.get() == rgb {
                             px(radii::SUBPANEL)
                         } else {
-                            px(22.0)
+                            px(99.0)
                         }
                     })
                     .bg(rgb.to_adaptive())
-                    .border(move || {
-                        if state.draft_rgb.get() == rgb {
-                            px(2.0)
-                        } else {
-                            px(0.0)
-                        }
-                    })
-                    .border_color(move || state.tokens().heading_text.to_adaptive())
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
@@ -120,12 +115,7 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
                     .on_press(move || state.select_draft_color(rgb, ColorSource::Theme))
                     .child(when(
                         move || state.draft_rgb.get() == rgb,
-                        move || {
-                            text("✓")
-                                .text_size(px(18.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(check_color.to_adaptive())
-                        },
+                        move || vector_icon(Icon::Check, 22.0, move || check_color),
                     )),
             );
         }
@@ -139,16 +129,51 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
                 .w_full()
                 .gap(px(10.0))
                 .child(
-                    text(move || {
-                        let rgb = state.draft_rgb.get();
-                        let name = preset_name(rgb).unwrap_or("自定义种子");
-                        format!("{name} · {}", rgb.to_hex_string())
-                    })
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || state.tokens().body_text.to_adaptive()),
+                    view()
+                        .w_full()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(12.0))
+                        .child(scallop_emblem(
+                            Icon::Palette,
+                            46.0,
+                            move || state.tokens().primary_container,
+                            move || state.tokens().on_primary_container,
+                        ))
+                        .child(
+                            view()
+                                .flex_1()
+                                .gap(px(2.0))
+                                .child(
+                                    text(move || {
+                                        let rgb = state.draft_rgb.get();
+                                        let name = preset_name(rgb).unwrap_or("自定义种子");
+                                        format!("{name} · {}", rgb.to_hex_string())
+                                    })
+                                    .text_size(px(16.0))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(move || state.tokens().heading_text.to_adaptive()),
+                                )
+                                .child(
+                                    text(move || {
+                                        if state.draft_rgb.get() == Rgb::from_hex(0x2563EB) {
+                                            "DrCom 默认主题"
+                                        } else {
+                                            "预设主题"
+                                        }
+                                    })
+                                    .text_size(px(12.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(move || state.tokens().body_text.to_adaptive()),
+                                ),
+                        ),
                 )
                 .child(preset_swatches.clone())
+                .child(
+                    text("选择主题色后，背景、文字和按钮会随明暗模式调整。")
+                        .text_size(px(12.5))
+                        .text_color(move || state.tokens().body_text.to_adaptive()),
+                )
         },
     );
 
@@ -258,73 +283,69 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
         },
     );
 
-    let live_preview =
-        view()
-            .w_full()
-            .h(px(60.0))
-            .rounded(px(radii::CARD))
-            .bg(move || state.tokens().primary_container.to_adaptive())
-            .px(px(14.0))
-            .flex_row()
-            .items_center()
-            .justify_between()
-            .child(
-                view()
-                    .flex_row()
-                    .items_center()
-                    .gap(px(10.0))
-                    .child(
-                        view()
-                            .w(px(34.0))
-                            .h(px(34.0))
-                            .rounded(px(12.0))
-                            .bg(move || state.tokens().accent.to_adaptive())
-                            .items_center()
-                            .justify_center()
-                            .child(text("◉").text_size(px(16.0)).text_color(move || {
-                                state.tokens().primary_button_text.to_adaptive()
-                            })),
-                    )
-                    .child(
-                        text("连接校园网")
-                            .text_size(px(15.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(move || state.tokens().on_primary_container.to_adaptive()),
-                    ),
-            )
-            .child(
-                view()
-                    .px(px(10.0))
-                    .py(px(4.0))
-                    .rounded(px(12.0))
-                    .bg(move || state.tokens().tertiary_container.to_adaptive())
-                    .child(
-                        text("✓ 已连接")
-                            .text_size(px(11.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || state.tokens().on_tertiary_container.to_adaptive()),
-                    ),
-            );
+    // Pencil zJNEU: 64px live preview card with 40×40 Wifi scallop.
+    let live_preview = view()
+        .w_full()
+        .h(px(64.0))
+        .rounded(px(radii::CARD))
+        .bg(move || state.tokens().primary_container.to_adaptive())
+        .px(px(12.0))
+        .flex_row()
+        .items_center()
+        .gap(px(10.0))
+        .child(scallop_emblem(
+            Icon::Wifi,
+            40.0,
+            move || state.tokens().accent,
+            move || state.tokens().primary_button_text,
+        ))
+        .child(
+            text("连接校园网")
+                .flex_1()
+                .text_size(px(16.0))
+                .font_weight(FontWeight::BOLD)
+                .text_color(move || state.tokens().on_primary_container.to_adaptive()),
+        )
+        .child(
+            view()
+                .h(px(28.0))
+                .px(px(10.0))
+                .rounded(px(99.0))
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .bg(move || state.tokens().tertiary_container.to_adaptive())
+                .child(vector_icon(Icon::Check, 14.0, move || {
+                    state.tokens().on_tertiary_container
+                }))
+                .child(
+                    text("已连接")
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || state.tokens().on_tertiary_container.to_adaptive()),
+                ),
+        );
 
     let footer = view()
         .w_full()
         .flex_row()
         .gap(px(8.0))
-        .child(view().w(px(106.0)).child(action_button(
+        .child(view().w(px(110.0)).child(action_button(
             state,
             "取消",
             ButtonKind::Secondary,
-            46.0,
+            48.0,
             GroupPos::Single,
             || false,
             "btn-appearance-cancel",
             move || state.cancel_appearance_editor(),
         )))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Check,
             "应用配色",
             ButtonKind::Primary,
-            46.0,
+            48.0,
             GroupPos::Single,
             move || !state.draft_color_error.get().is_empty(),
             "btn-appearance-apply",
@@ -344,7 +365,7 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
             scroll().flex_1().child(
                 view()
                     .w_full()
-                    .gap(px(12.0))
+                    .gap(px(10.0))
                     .child(theme_panel)
                     .child(wallpaper_panel)
                     .child(custom_panel)
@@ -352,7 +373,7 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
                         state,
                         SegmentPos::Single,
                         "减少动态效果",
-                        Some("停用进度条动画并降低过渡动效"),
+                        None,
                         move || state.draft_reduced.get(),
                         || false,
                         "sw-reduced-motion",
@@ -365,22 +386,24 @@ pub fn appearance_view(state: AppState, client: BackendClient) -> impl IntoEleme
 }
 
 fn scheme_btn(state: AppState, idx: u8, label: &'static str, pos: GroupPos) -> impl IntoElement {
-    let (lr, rr) = pos.radii(34.0);
+    let (lr, rr) = pos.radii(40.0);
     view()
         .flex_1()
-        .h(px(34.0))
+        .h(px(40.0))
         .rounded_tl(px(lr))
         .rounded_bl(px(lr))
         .rounded_tr(px(rr))
         .rounded_br(px(rr))
+        .flex_row()
         .items_center()
         .justify_center()
+        .gap(px(6.0))
         .cursor_pointer()
         .test_id(&format!("scheme-{idx}"))
         .bg(move || {
             let t = state.tokens();
             if state.draft_scheme.get() == idx {
-                t.secondary_container.to_adaptive()
+                t.accent.to_adaptive()
             } else {
                 t.surface_container.to_adaptive()
             }
@@ -389,14 +412,22 @@ fn scheme_btn(state: AppState, idx: u8, label: &'static str, pos: GroupPos) -> i
             state.draft_scheme.set(idx);
             state.sync_nsh_color_scheme(idx);
         })
+        .child(when(
+            move || state.draft_scheme.get() == idx,
+            move || {
+                vector_icon(Icon::Check, 16.0, move || {
+                    state.tokens().primary_button_text
+                })
+            },
+        ))
         .child(
             text(label)
-                .text_size(px(12.5))
+                .text_size(px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || {
                     let t = state.tokens();
                     if state.draft_scheme.get() == idx {
-                        t.on_secondary_container.to_adaptive()
+                        t.primary_button_text.to_adaptive()
                     } else {
                         t.body_text.to_adaptive()
                     }
@@ -410,7 +441,7 @@ fn source_btn(
     label: &'static str,
     pos: GroupPos,
 ) -> impl IntoElement {
-    let (lr, rr) = pos.radii(34.0);
+    let (lr, rr) = pos.radii(44.0);
     let id = match src {
         ColorSource::Theme => "theme",
         ColorSource::Wallpaper => "wallpaper",
@@ -418,19 +449,21 @@ fn source_btn(
     };
     view()
         .flex_1()
-        .h(px(34.0))
+        .h(px(44.0))
         .rounded_tl(px(lr))
         .rounded_bl(px(lr))
         .rounded_tr(px(rr))
         .rounded_br(px(rr))
+        .flex_row()
         .items_center()
         .justify_center()
+        .gap(px(6.0))
         .cursor_pointer()
         .test_id(&format!("source-{id}"))
         .bg(move || {
             let t = state.tokens();
             if state.draft_source.get() == src {
-                t.secondary_container.to_adaptive()
+                t.accent.to_adaptive()
             } else {
                 t.surface_container.to_adaptive()
             }
@@ -438,14 +471,22 @@ fn source_btn(
         .on_press(move || {
             state.draft_source.set(src);
         })
+        .child(when(
+            move || state.draft_source.get() == src,
+            move || {
+                vector_icon(Icon::Check, 16.0, move || {
+                    state.tokens().primary_button_text
+                })
+            },
+        ))
         .child(
             text(label)
-                .text_size(px(12.5))
+                .text_size(px(14.0))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || {
                     let t = state.tokens();
                     if state.draft_source.get() == src {
-                        t.on_secondary_container.to_adaptive()
+                        t.primary_button_text.to_adaptive()
                     } else {
                         t.body_text.to_adaptive()
                     }

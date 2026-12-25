@@ -1,19 +1,20 @@
-//! `NetworkView` (Tab 1): compact fold-friendly diagnostics (audit L1–L3),
-//! 3 probe cards, report copy/export, adapter details, import actions, and recovery card.
+//! `NetworkView` (Tab 1): Pencil-aligned S6/S7 layout with 84px status banner,
+//! 48×48 Scallop, 36px probe rows with vector icons, connected report/action pill
+//! pairs, adapter card, import actions, and recovery card.
 
-use drcom_service::{Command, ProbeKind, RecoveryMode};
+use drcom_service::{Command, RecoveryMode};
 use nsh_core::prelude::*;
 
 use crate::components::{
-    ButtonKind, GroupPos, SegmentPos, action_button, balance_pill, info_row, mac_mismatch_banner,
-    sub_panel, tonal_panel,
+    ButtonKind, GroupPos, SegmentPos, action_button, action_button_icon, balance_pill,
+    info_row_icon, mac_mismatch_banner, sub_panel,
 };
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::ipc_client::BackendClient;
 use crate::state::AppState;
-use crate::theme::{Rgb, ThemeTokens, radii};
+use crate::theme::radii;
 
 pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement {
-    let c_probe = client.clone();
     let c_restore_hero = client.clone();
     let c_copy = client.clone();
     let c_export = client.clone();
@@ -25,87 +26,88 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
     let c_restore_auto = client.clone();
     let c_restore_ipv6 = client.clone();
 
-    let action_bar = view()
-        .w_full()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .child(
-            text("连通性检测与网卡管理")
-                .text_size(px(12.5))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || state.tokens().body_text.to_adaptive()),
-        )
-        .child(action_button(
-            state,
-            move || {
-                let p = state.snapshot.get().probe;
-                if p.busy {
-                    "检测中…"
-                } else if p.checked_at.is_some() {
-                    "重新检测"
-                } else {
-                    "一键诊断"
-                }
-            },
-            ButtonKind::Primary,
-            34.0,
-            GroupPos::Single,
-            move || state.snapshot.get().probe.busy,
-            "btn-probe-all",
-            move || state.trigger_probe(&c_probe, ProbeKind::All),
-        ));
-
-    // Audit L3: keep TonalPanel vertical padding consistent >= 10px
-    let status_tone = move |t: &ThemeTokens| -> Rgb {
-        let s = state.snapshot.get();
-        if s.recovery_pending || s.balance.source == "server" {
-            t.warning_container
-        } else if s.probe.campus_state == 1 && s.probe.ipv4_state == 1 {
-            t.tertiary_container
-        } else {
-            t.primary_container
-        }
-    };
-    let status_fg = move || {
+    let status_colors = move || {
         let t = state.tokens();
         let s = state.snapshot.get();
         if s.recovery_pending || s.balance.source == "server" {
-            t.on_warning_container
+            (t.warning_container, t.on_warning_container, Icon::Warning)
         } else if s.probe.campus_state == 1 && s.probe.ipv4_state == 1 {
-            t.on_tertiary_container
+            (t.tertiary_container, t.on_tertiary_container, Icon::Check)
         } else {
-            t.on_primary_container
+            (t.primary_container, t.on_primary_container, Icon::Lan)
         }
     };
 
-    let status_hero = tonal_panel(
-        state,
-        status_tone,
-        11.0,
-        14.0,
-        view()
-            .w_full()
-            .gap(px(4.0))
-            .child(
-                text(move || state.conclusion_text())
-                    .text_size(px(14.5))
-                    .font_weight(FontWeight::BOLD)
-                    .text_color(move || status_fg().to_adaptive()),
-            )
-            .child(
-                text(move || {
-                    state
-                        .snapshot
-                        .get()
-                        .probe
-                        .checked_at
-                        .unwrap_or_else(|| "尚未检测".into())
-                })
-                .text_size(px(11.5))
-                .text_color(move || status_fg().to_adaptive()),
-            ),
-    );
+    // Pencil S6: 84px status banner (r: [28, 28, 10, 10]) with 48×48 Scallop.
+    let status_hero = view()
+        .w_full()
+        .min_h(px(84.0))
+        .bg(move || status_colors().0.to_adaptive())
+        .rounded_tl(px(radii::MODAL))
+        .rounded_tr(px(radii::MODAL))
+        .rounded_bl(px(10.0))
+        .rounded_br(px(10.0))
+        .px(px(14.0))
+        .py(px(14.0))
+        .flex_row()
+        .items_center()
+        .gap(px(12.0))
+        .child(when(
+            move || status_colors().2 == Icon::Check,
+            move || {
+                scallop_emblem(
+                    Icon::Check,
+                    48.0,
+                    move || status_colors().1,
+                    move || status_colors().0,
+                )
+            },
+        ))
+        .child(when(
+            move || status_colors().2 == Icon::Warning,
+            move || {
+                scallop_emblem(
+                    Icon::Warning,
+                    48.0,
+                    move || status_colors().1,
+                    move || status_colors().0,
+                )
+            },
+        ))
+        .child(when(
+            move || status_colors().2 == Icon::Lan,
+            move || {
+                scallop_emblem(
+                    Icon::Lan,
+                    48.0,
+                    move || status_colors().1,
+                    move || status_colors().0,
+                )
+            },
+        ))
+        .child(
+            view()
+                .flex_1()
+                .gap(px(2.0))
+                .child(
+                    text(move || state.conclusion_text())
+                        .text_size(px(15.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || status_colors().1.to_adaptive()),
+                )
+                .child(
+                    text(move || {
+                        let ts = state.snapshot.get().probe.checked_at;
+                        match ts {
+                            Some(t) => format!("最近检测于 {t}"),
+                            None => "点击右上角「一键诊断」检测网络".into(),
+                        }
+                    })
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(move || status_colors().1.to_adaptive()),
+                ),
+        );
 
     let alert_actions = when(
         move || {
@@ -152,79 +154,32 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
         },
     );
 
-    let probe_row = move |pos: SegmentPos,
-                          name: &'static str,
-                          state_fn: fn(&drcom_service::ProbeView) -> u8,
-                          val_fn: fn(&drcom_service::ProbeView) -> String| {
-        let dot_color = move || {
-            let t = state.tokens();
-            let s = state_fn(&state.snapshot.get().probe);
-            match s {
-                1 => t.tertiary,
-                2 => t.warning_dot,
-                3 => t.danger_text,
-                _ => t.body_text,
-            }
-        };
-        sub_panel(
-            state,
-            pos,
-            7.0,
-            12.0,
-            view()
-                .w_full()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap(px(8.0))
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(8.0))
-                        .child(
-                            view()
-                                .w(px(7.0))
-                                .h(px(7.0))
-                                .rounded(px(3.5))
-                                .bg(move || dot_color().to_adaptive()),
-                        )
-                        .child(
-                            text(name)
-                                .text_size(px(12.5))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(move || state.tokens().heading_text.to_adaptive()),
-                        ),
-                )
-                .child(
-                    text(move || val_fn(&state.snapshot.get().probe))
-                        .text_size(px(12.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(move || state.tokens().body_text.to_adaptive()),
-                ),
-        )
-    };
-
     let probes = view()
         .w_full()
         .gap(px(2.0))
-        .child(probe_row(
+        .child(info_row_icon(
+            state,
             SegmentPos::Top,
+            Some(Icon::School),
             "校园网",
-            |p| p.campus_state,
-            |p| p.campus.clone(),
+            move || state.snapshot.get().probe.campus,
+            36.0,
         ))
-        .child(probe_row(
+        .child(info_row_icon(
+            state,
             SegmentPos::Middle,
+            Some(Icon::Public),
             "IPv4",
-            |p| p.ipv4_state,
-            |p| p.ipv4.clone(),
+            move || state.snapshot.get().probe.ipv4,
+            36.0,
         ))
-        .child(probe_row(
+        .child(info_row_icon(
+            state,
             SegmentPos::Bottom,
+            Some(Icon::Language),
             "IPv6",
-            |p| p.ipv6_state,
-            |p| p.ipv6.clone(),
+            move || state.snapshot.get().probe.ipv6,
+            36.0,
         ));
 
     let probe_detail = when(
@@ -234,7 +189,7 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
                 .w_full()
                 .bg(move || state.tokens().surface_container.to_adaptive())
                 .rounded(px(radii::HERO_BOTTOM))
-                .px(px(10.0))
+                .px(px(12.0))
                 .py(px(6.0))
                 .child(
                     text(move || state.snapshot.get().probe.detail)
@@ -248,21 +203,23 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
         .w_full()
         .flex_row()
         .gap(px(2.0))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Copy,
             "复制脱敏报告",
             ButtonKind::Tonal,
-            36.0,
+            40.0,
             GroupPos::Left,
             || false,
             "btn-copy-diag",
             move || c_copy.request_diagnostics(false),
         )))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Download,
             "导出完整报告",
             ButtonKind::Tonal,
-            36.0,
+            40.0,
             GroupPos::Right,
             || false,
             "btn-export-diag",
@@ -271,18 +228,19 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
 
     let adapter_card = view()
         .w_full()
+        .min_h(px(54.0))
         .bg(move || state.tokens().surface_subtle.to_adaptive())
         .rounded(px(radii::CARD))
         .px(px(12.0))
         .py(px(8.0))
         .flex_row()
         .items_center()
-        .justify_between()
-        .gap(px(8.0))
+        .gap(px(10.0))
+        .child(vector_icon(Icon::Lan, 22.0, move || state.tokens().accent))
         .child(
             view()
                 .flex_1()
-                .gap(px(1.0))
+                .gap(px(2.0))
                 .child(
                     text(move || {
                         let a = state.snapshot.get().adapter;
@@ -292,58 +250,64 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
                             "未找到可用网卡".into()
                         }
                     })
-                    .text_size(px(13.0))
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(move || state.tokens().heading_text.to_adaptive())
                     .number_of_lines(1),
                 )
                 .child(
-                    text(move || format!("IPv4  {}", state.snapshot.get().adapter.ipv4))
-                        .text_size(px(11.5))
+                    text(move || format!("IPv4   {}", state.snapshot.get().adapter.ipv4))
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(move || state.tokens().body_text.to_adaptive()),
                 ),
         )
-        .child(action_button(
+        .child(action_button_icon(
             state,
+            Icon::Refresh,
             "刷新",
             ButtonKind::Ghost,
-            28.0,
+            34.0,
             GroupPos::Single,
             move || state.snapshot.get().connection.session_active,
             "btn-net-refresh",
             move || c_refresh.execute(Command::RefreshAdapter),
         ));
 
+    // Pencil S6: connected PrimaryContainer pair (`编辑 IPv4` | `导入配置`).
     let edit_import_row = view()
         .w_full()
         .flex_row()
-        .gap(px(8.0))
-        .child(view().flex_1().child(action_button(
+        .gap(px(2.0))
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Edit,
             "编辑 IPv4",
-            ButtonKind::Tonal,
-            36.0,
-            GroupPos::Single,
+            ButtonKind::PrimaryContainer,
+            40.0,
+            GroupPos::Left,
             || false,
             "btn-open-editor",
             move || c_open_editor.execute(Command::OpenNetworkEditor),
         )))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Upload,
             "剪贴板导入",
-            ButtonKind::Secondary,
-            36.0,
-            GroupPos::Single,
+            ButtonKind::PrimaryContainer,
+            40.0,
+            GroupPos::Right,
             move || state.snapshot.get().connection.session_active,
             "btn-import-clipboard",
             move || state.import_from_clipboard(&c_clip_import),
         )));
 
-    let file_import_row = action_button(
+    let file_import_row = action_button_icon(
         state,
+        Icon::Download,
         "文件导入（info.php / 文本）",
-        ButtonKind::Tonal,
-        34.0,
+        ButtonKind::Secondary,
+        36.0,
         GroupPos::Single,
         move || state.snapshot.get().connection.session_active,
         "btn-import-file",
@@ -377,23 +341,45 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
     let adapter_details = view()
         .w_full()
         .gap(px(2.0))
-        .child(info_row(state, SegmentPos::Top, "网关", move || {
-            state.snapshot.get().adapter.gateway
-        }))
-        .child(info_row(state, SegmentPos::Middle, "DNS", move || {
-            state.snapshot.get().adapter.dns
-        }))
-        .child(info_row(state, SegmentPos::Middle, "IPv6", move || {
-            let s = state.snapshot.get();
-            if s.settings.disable_ipv6 {
-                format!("已禁用 · {}", s.adapter.ipv6)
-            } else {
-                s.adapter.ipv6
-            }
-        }))
-        .child(info_row(state, SegmentPos::Bottom, "MAC", move || {
-            state.snapshot.get().adapter.mac
-        }));
+        .child(info_row_icon(
+            state,
+            SegmentPos::Top,
+            None,
+            "网关",
+            move || state.snapshot.get().adapter.gateway,
+            34.0,
+        ))
+        .child(info_row_icon(
+            state,
+            SegmentPos::Middle,
+            None,
+            "DNS",
+            move || state.snapshot.get().adapter.dns,
+            34.0,
+        ))
+        .child(info_row_icon(
+            state,
+            SegmentPos::Middle,
+            None,
+            "IPv6",
+            move || {
+                let s = state.snapshot.get();
+                if s.settings.disable_ipv6 {
+                    format!("已禁用 · {}", s.adapter.ipv6)
+                } else {
+                    s.adapter.ipv6
+                }
+            },
+            34.0,
+        ))
+        .child(info_row_icon(
+            state,
+            SegmentPos::Bottom,
+            None,
+            "MAC",
+            move || state.snapshot.get().adapter.mac,
+            34.0,
+        ));
 
     let portal_balance = sub_panel(
         state,
@@ -418,13 +404,11 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
 
     let recovery_card = view()
         .w_full()
-        .bg(move || state.tokens().surface_background.to_adaptive())
+        .bg(move || state.tokens().surface_subtle.to_adaptive())
         .rounded(px(radii::CARD))
         .px(px(12.0))
         .py(px(12.0))
         .gap(px(8.0))
-        .border_1()
-        .border_color(move || state.tokens().outline_variant.with_alpha(95))
         .child(
             text("网络恢复")
                 .text_size(px(14.0))
@@ -470,8 +454,7 @@ pub fn network_view(state: AppState, client: BackendClient) -> impl IntoElement 
 
     view()
         .w_full()
-        .gap(px(7.0))
-        .child(action_bar)
+        .gap(px(8.0))
         .child(status_hero)
         .child(alert_actions)
         .child(probes)

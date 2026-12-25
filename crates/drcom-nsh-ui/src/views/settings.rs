@@ -1,13 +1,17 @@
-//! `SettingsView` (Tab 2): Appearance entry, segmented toggles, adapter picker,
-//! 2-step `清除密码` (keeping `取消` stationary), update card, about & `退出程序`.
+//! `SettingsView` (Tab 2): Pencil-aligned S10/S11 layout with `68px` Appearance
+//! entry card (`44×44` Palette scallop), crisp `40px` segmented switch rows,
+//! network card, 2-step `清除密码` (`r: [32,32,12,12]` error container), and quit button.
 
 use drcom_core::preferences::ColorSource;
 use drcom_service::Command;
 use nsh_core::prelude::*;
 
-use crate::components::{ButtonKind, GroupPos, SegmentPos, action_button, switch_row};
+use crate::components::{
+    ButtonKind, GroupPos, SegmentPos, action_button, action_button_icon, switch_row, tonal_panel,
+};
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::ipc_client::BackendClient;
-use crate::state::{AppState, TaskDialogKind, mask_account};
+use crate::state::{AppState, TaskDialogKind};
 use crate::theme::{Rgb, preset_name, radii};
 
 pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement {
@@ -44,12 +48,13 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
         format!("{scheme} · {src} · {label}")
     };
 
+    // Pencil S10: 68px Appearance entry card (r: 24, 44×44 Palette scallop).
     let appearance_entry = view()
         .w_full()
-        .min_h(px(66.0))
+        .min_h(px(68.0))
         .bg(move || state.tokens().primary_container.to_adaptive())
         .rounded(px(radii::ENTRY))
-        .px(px(14.0))
+        .px(px(16.0))
         .py(px(12.0))
         .flex_row()
         .items_center()
@@ -57,42 +62,32 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
         .cursor_pointer()
         .test_id("btn-open-appearance")
         .on_press(move || state.open_appearance_editor())
-        .child(
-            view()
-                .w(px(38.0))
-                .h(px(38.0))
-                .rounded(px(12.0))
-                .items_center()
-                .justify_center()
-                .bg(move || state.tokens().accent.to_adaptive())
-                .child(
-                    text("◐")
-                        .text_size(px(18.0))
-                        .text_color(move || state.tokens().primary_button_text.to_adaptive()),
-                ),
-        )
+        .child(scallop_emblem(
+            Icon::Palette,
+            44.0,
+            move || state.tokens().accent,
+            move || state.tokens().primary_button_text,
+        ))
         .child(
             view()
                 .flex_1()
                 .gap(px(2.0))
                 .child(
                     text("外观与颜色")
-                        .text_size(px(16.0))
+                        .text_size(px(15.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(move || state.tokens().on_primary_container.to_adaptive()),
                 )
                 .child(
                     text(appearance_summary)
                         .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(move || state.tokens().on_primary_container.to_adaptive()),
                 ),
         )
-        .child(
-            text("›")
-                .text_size(px(22.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(move || state.tokens().on_primary_container.to_adaptive()),
-        );
+        .child(vector_icon(Icon::ChevronRight, 20.0, move || {
+            state.tokens().on_primary_container
+        }));
 
     let save_prefs =
         move |client: &BackendClient, auto_login: bool, auto_reconnect: bool, autostart: bool| {
@@ -114,7 +109,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             state,
             SegmentPos::Top,
             "自动登录",
-            Some("启动后自动尝试连接校园网"),
+            None,
             move || state.snapshot.get().settings.auto_login,
             move || state.snapshot.get().connection.session_active,
             "sw-auto-login",
@@ -132,7 +127,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             state,
             SegmentPos::Middle,
             "自动重连",
-            Some("网络波动断开后自动重连"),
+            None,
             move || state.snapshot.get().settings.auto_reconnect,
             move || state.snapshot.get().connection.session_active,
             "sw-auto-reconnect",
@@ -150,7 +145,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             state,
             SegmentPos::Bottom,
             "开机启动",
-            Some("登录系统后在后台托盘启动"),
+            None,
             move || {
                 state
                     .snapshot
@@ -174,7 +169,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             state,
             SegmentPos::Top,
             "关闭窗口时收起到托盘",
-            Some("释放界面进程内存，后台保持在线"),
+            None,
             move || state.snapshot.get().settings.minimize_to_tray,
             || false,
             "sw-minimize-tray",
@@ -199,30 +194,56 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             },
         ));
 
-    let network_card = view()
+    let scroll_hint = view()
         .w_full()
-        .bg(move || state.tokens().surface_background.to_adaptive())
-        .rounded(px(radii::CARD))
-        .p(px(12.0))
-        .gap(px(8.0))
-        .border_1()
-        .border_color(move || state.tokens().outline_variant.with_alpha(95))
+        .h(px(20.0))
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .child(
+            text("更改会自动保存")
+                .text_size(px(12.0))
+                .text_color(move || state.tokens().body_text.to_adaptive()),
+        )
         .child(
             view()
                 .flex_row()
                 .items_center()
+                .gap(px(4.0))
+                .child(
+                    text("网络与更新")
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || state.tokens().body_text.to_adaptive()),
+                )
+                .child(vector_icon(Icon::ChevronDown, 15.0, move || {
+                    state.tokens().body_text
+                })),
+        );
+
+    let network_card = view()
+        .w_full()
+        .gap(px(8.0))
+        .child(
+            view()
+                .w_full()
+                .flex_row()
+                .items_center()
                 .justify_between()
+                .gap(px(8.0))
                 .child(
                     text("网络")
-                        .text_size(px(14.0))
+                        .flex_1()
+                        .text_size(px(20.0))
                         .font_weight(FontWeight::BOLD)
                         .text_color(move || state.tokens().heading_text.to_adaptive()),
                 )
-                .child(action_button(
+                .child(action_button_icon(
                     state,
+                    Icon::Edit,
                     "编辑 IPv4",
-                    ButtonKind::Tonal,
-                    30.0,
+                    ButtonKind::PrimaryContainer,
+                    38.0,
                     GroupPos::Single,
                     || false,
                     "btn-settings-editor",
@@ -242,7 +263,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             },
         ));
 
-    // 2-step Clear Saved Password (keeps `取消` in the exact same left slot as `清除密码`!)
+    // Pencil S11: 2-step Clear Saved Password (`r: [32,32,12,12]` error container).
     let clear_pw_row = view()
         .w_full()
         .child(when(
@@ -256,8 +277,8 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                     .child(action_button(
                         state,
                         "清除密码",
-                        ButtonKind::Ghost,
-                        32.0,
+                        ButtonKind::DangerGhost,
+                        34.0,
                         GroupPos::Single,
                         || false,
                         "btn-clear-pw",
@@ -265,7 +286,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                     ))
                     .child(
                         text("偏好自动保存")
-                            .text_size(px(11.5))
+                            .text_size(px(12.0))
                             .text_color(move || state.tokens().body_text.to_adaptive()),
                     )
             },
@@ -274,67 +295,71 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             move || state.clear_pw_confirming.get(),
             move || {
                 let c = c_clear.clone();
-                view()
-                    .w_full()
-                    .bg(move || state.tokens().error_container.to_adaptive())
-                    .rounded(px(18.0))
-                    .px(px(10.0))
-                    .py(px(8.0))
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.0))
-                    .child(action_button(
-                        state,
-                        "取消",
-                        ButtonKind::Secondary,
-                        30.0,
-                        GroupPos::Single,
-                        || false,
-                        "btn-clear-pw-cancel",
-                        move || state.clear_pw_confirming.set(false),
-                    ))
-                    .child(
-                        text("清除并关闭自动登录？")
-                            .flex_1()
-                            .text_size(px(11.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(move || state.tokens().on_error_container.to_adaptive()),
-                    )
-                    .child(action_button(
-                        state,
-                        "确认清除",
-                        ButtonKind::Danger,
-                        30.0,
-                        GroupPos::Single,
-                        || false,
-                        "btn-clear-pw-confirm",
-                        move || {
-                            let s = state.snapshot.get_untracked().settings;
-                            c.execute(Command::ClearSavedPassword {
-                                username: s.username,
-                                auto_reconnect: s.auto_reconnect,
-                                minimize_to_tray: s.minimize_to_tray,
-                                open_portal_on_login: s.open_portal_on_login,
-                                disable_ipv6: s.disable_ipv6,
-                            });
-                            state.password.set(String::new());
-                            state.saved_password_present.set(false);
-                            state.use_saved.set(false);
-                            state.clear_pw_confirming.set(false);
-                        },
-                    ))
+                tonal_panel(
+                    state,
+                    |t| t.error_container,
+                    14.0,
+                    16.0,
+                    view()
+                        .w_full()
+                        .gap(px(10.0))
+                        .child(
+                            text("清除密码并关闭自动登录？")
+                                .text_size(px(15.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(move || {
+                                    state.tokens().on_error_container.to_adaptive()
+                                }),
+                        )
+                        .child(
+                            view()
+                                .w_full()
+                                .flex_row()
+                                .gap(px(8.0))
+                                .child(view().flex_1().child(action_button(
+                                    state,
+                                    "取消",
+                                    ButtonKind::OnTonal,
+                                    40.0,
+                                    GroupPos::Single,
+                                    || false,
+                                    "btn-clear-pw-cancel",
+                                    move || state.clear_pw_confirming.set(false),
+                                )))
+                                .child(view().flex_1().child(action_button(
+                                    state,
+                                    "确认清除",
+                                    ButtonKind::Danger,
+                                    40.0,
+                                    GroupPos::Single,
+                                    || false,
+                                    "btn-clear-pw-confirm",
+                                    move || {
+                                        let s = state.snapshot.get_untracked().settings;
+                                        c.execute(Command::ClearSavedPassword {
+                                            username: s.username,
+                                            auto_reconnect: s.auto_reconnect,
+                                            minimize_to_tray: s.minimize_to_tray,
+                                            open_portal_on_login: s.open_portal_on_login,
+                                            disable_ipv6: s.disable_ipv6,
+                                        });
+                                        state.password.set(String::new());
+                                        state.saved_password_present.set(false);
+                                        state.use_saved.set(false);
+                                        state.clear_pw_confirming.set(false);
+                                    },
+                                ))),
+                        ),
+                )
             },
         ));
 
     let adapter_bg_card = view()
         .w_full()
-        .bg(move || state.tokens().surface_background.to_adaptive())
+        .bg(move || state.tokens().surface_subtle.to_adaptive())
         .rounded(px(radii::CARD))
         .p(px(12.0))
         .gap(px(8.0))
-        .border_1()
-        .border_color(move || state.tokens().outline_variant.with_alpha(95))
         .child(
             text("外观与后台")
                 .text_size(px(14.0))
@@ -367,7 +392,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                 .gap(px(8.0))
                 .child(
                     text("认证网卡")
-                        .text_size(px(12.5))
+                        .text_size(px(13.0))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(move || state.tokens().heading_text.to_adaptive()),
                 )
@@ -385,7 +410,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                                 }
                             },
                             ButtonKind::Secondary,
-                            28.0,
+                            30.0,
                             GroupPos::Single,
                             move || state.snapshot.get().connection.session_active,
                             "btn-toggle-adapter-picker",
@@ -395,7 +420,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                             state,
                             "刷新列表",
                             ButtonKind::Tonal,
-                            28.0,
+                            30.0,
                             GroupPos::Single,
                             move || state.snapshot.get().connection.session_active,
                             "btn-refresh-adapter-choices",
@@ -418,7 +443,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                             .px(px(10.0))
                             .py(px(8.0))
                             .rounded(px(12.0))
-                            .bg(move || state.tokens().surface_subtle.to_adaptive())
+                            .bg(move || state.tokens().surface_container.to_adaptive())
                             .cursor_pointer()
                             .on_press(move || {
                                 let choice = item.get_untracked();
@@ -448,12 +473,10 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
 
     let about_card = view()
         .w_full()
-        .bg(move || state.tokens().surface_background.to_adaptive())
+        .bg(move || state.tokens().surface_subtle.to_adaptive())
         .rounded(px(radii::CARD))
         .p(px(12.0))
         .gap(px(8.0))
-        .border_1()
-        .border_color(move || state.tokens().outline_variant.with_alpha(95))
         .child(
             view()
                 .flex_row()
@@ -474,7 +497,7 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
                         .child(
                             text(move || format!("v{}", state.snapshot.get().app_version))
                                 .text_size(px(11.0))
-                                .font_weight(FontWeight::MEDIUM)
+                                .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || {
                                     state.tokens().on_secondary_container.to_adaptive()
                                 }),
@@ -489,8 +512,9 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
             .text_size(px(11.5))
             .text_color(move || state.tokens().body_text.to_adaptive()),
         )
-        .child(action_button(
+        .child(action_button_icon(
             state,
+            Icon::Power,
             "退出程序",
             ButtonKind::DangerGhost,
             34.0,
@@ -502,34 +526,23 @@ pub fn settings_view(state: AppState, client: BackendClient) -> impl IntoElement
 
     view()
         .w_full()
-        .gap(px(10.0))
-        .child(
-            text(move || {
-                let saved = state.saved_username.get();
-                if saved.trim().is_empty() {
-                    "偏好自动保存".into()
-                } else {
-                    format!("已保存 {}", mask_account(&saved))
-                }
-            })
-            .text_size(px(12.0))
-            .text_color(move || state.tokens().body_text.to_adaptive()),
-        )
+        .gap(px(8.0))
         .child(appearance_entry)
         .child(
             text("登录与启动")
-                .text_size(px(12.5))
+                .text_size(px(13.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || state.tokens().accent.to_adaptive()),
         )
         .child(login_group)
         .child(
             text("应用行为")
-                .text_size(px(12.5))
+                .text_size(px(13.0))
                 .font_weight(FontWeight::BOLD)
-                .text_color(move || state.tokens().body_text.to_adaptive()),
+                .text_color(move || state.tokens().accent.to_adaptive()),
         )
         .child(behavior_group)
+        .child(scroll_hint)
         .child(when(
             move || state.snapshot.get().settings.portal_consent,
             move || {

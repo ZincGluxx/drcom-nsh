@@ -1,18 +1,9 @@
-//! Reusable MD3 Expressive Pure-Rust primitives built on Longbridge NSH `0.11.0`.
-//!
-//! Includes:
-//! - `TonalPanel` (32/32/12/12 expressive hero cap)
-//! - `StatusPill` (persistent header indicator)
-//! - `SegmentedTabs` (3-tab bottom bar with 56×32 active pill)
-//! - `ActionButton` (Primary, Tonal, OnTonal [fixes audit C1], Secondary, Ghost, Danger + connected corners)
-//! - `InputField` (bottom hairline / accent underline, masked toggle, Enter submit)
-//! - `SwitchRow` (segmented vertical corners + 52×32 MD3E switch)
-//! - `SubPanel` / `InfoRow` (segmented vertical group with 2px gaps, 20px outer, 4px inner)
-//! - `BalancePill`, `MacMismatchBanner`, `FailureBanner`
-//! - `ProgressStrip` (low-CPU capsule progress bar respecting `reduced_motion`)
+//! Reusable MD3 Expressive Pure-Rust primitives built on Longbridge NSH `0.11.0`,
+//! faithfully aligned with `drcom-m3-expressive.pen` (Pages 01–07).
 
 use nsh_core::prelude::*;
 
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::state::{AppState, connection_phase_id};
 use crate::theme::{Rgb, ThemeTokens, radii};
 
@@ -28,7 +19,7 @@ pub enum SegmentPos {
 impl SegmentPos {
     pub fn radii(self) -> (f32, f32) {
         match self {
-            Self::Single => (radii::SUBPANEL, radii::SUBPANEL),
+            Self::Single => (radii::CARD, radii::CARD),
             Self::Top => (radii::CARD, radii::SEGMENT_INNER),
             Self::Middle => (radii::SEGMENT_INNER, radii::SEGMENT_INNER),
             Self::Bottom => (radii::SEGMENT_INNER, radii::CARD),
@@ -57,12 +48,13 @@ impl GroupPos {
     }
 }
 
-/// Button visual variants per `docs/md3e-design-audit.md` §1.1 & §2.4.
+/// Button visual variants matching `drcom-m3-expressive.pen` & audit C1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonKind {
     Primary,
+    PrimaryContainer,
     Tonal,
-    /// Dedicated hero-embedded secondary button (fixes audit finding C1).
+    /// Hero-embedded secondary pill (`$surface` bg / `$primary` ink per Pencil S2/S4/V3Dz5h).
     OnTonal,
     Secondary,
     Ghost,
@@ -75,6 +67,15 @@ pub fn button_colors(t: &ThemeTokens, kind: ButtonKind, hovered: bool) -> (Rgb, 
         ButtonKind::Primary => (
             if hovered { t.accent_hover } else { t.accent },
             t.primary_button_text,
+            None,
+        ),
+        ButtonKind::PrimaryContainer => (
+            if hovered {
+                t.primary_container.mix(t.on_primary_container, 0.92)
+            } else {
+                t.primary_container
+            },
+            t.on_primary_container,
             None,
         ),
         ButtonKind::Tonal => (
@@ -97,12 +98,12 @@ pub fn button_colors(t: &ThemeTokens, kind: ButtonKind, hovered: bool) -> (Rgb, 
         ),
         ButtonKind::Secondary => (
             if hovered {
-                t.surface_container_high
+                t.surface_container_highest
             } else {
-                t.surface_container
+                t.surface_container_high
             },
             t.heading_text,
-            Some(t.outline_variant),
+            None,
         ),
         ButtonKind::Ghost => (
             if hovered {
@@ -164,54 +165,60 @@ pub fn tonal_panel(
         .child(child)
 }
 
-/// Semantic connection status dot + text pill rendered in the persistent header.
+/// Semantic connection status pill (`28px` tall, `r: 99`, vector icon + text).
 pub fn status_pill(state: AppState) -> impl IntoElement {
     let colors = move || {
         let t = state.tokens();
         let snap = state.snapshot.get();
         let phase = connection_phase_id(snap.connection.phase);
         if phase == 2 {
-            (t.tertiary_container, t.on_tertiary_container, t.tertiary)
+            (t.tertiary_container, t.on_tertiary_container)
         } else if matches!(phase, 1 | 3 | 5) {
-            (
-                t.primary_container,
-                t.on_primary_container,
-                t.on_primary_container,
-            )
+            (t.primary_container, t.on_primary_container)
         } else {
-            (t.surface_container_high, t.body_text, t.body_text)
+            (t.surface_subtle, t.body_text)
         }
     };
 
     view()
-        .h(px(26.0))
+        .h(px(28.0))
         .px(px(10.0))
-        .rounded(px(13.0))
+        .rounded(px(99.0))
         .flex_row()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(5.0))
         .bg(move || colors().0.to_adaptive())
-        .child(
-            view()
-                .w(px(6.0))
-                .h(px(6.0))
-                .rounded(px(3.0))
-                .bg(move || colors().2.to_adaptive()),
-        )
+        .child(when(
+            move || connection_phase_id(state.snapshot.get().connection.phase) == 2,
+            move || {
+                vector_icon(Icon::Check, 14.0, move || {
+                    state.tokens().on_tertiary_container
+                })
+            },
+        ))
+        .child(when(
+            move || connection_phase_id(state.snapshot.get().connection.phase) != 2,
+            move || vector_icon(Icon::WifiOff, 14.0, move || colors().1),
+        ))
         .child(
             text(move || state.snapshot.get().connection.state_text)
                 .text_size(px(12.0))
-                .font_weight(FontWeight::MEDIUM)
+                .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || colors().1.to_adaptive()),
         )
 }
 
-/// Bottom docked 3-tab MD3E `SegmentedTabs` (`连接` / `网络诊断` / `设置`).
+/// Bottom docked 3-tab MD3E Navigation Bar (`64px` tall, `$surface-container`,
+/// `56×32` `r: 99` active indicator, `24×24` vector icons per Pencil S1–S13).
 pub fn segmented_tabs(
     state: AppState,
     on_select: impl Fn(u8) + 'static + Clone,
 ) -> impl IntoElement {
-    let items: [(u8, &str, &str); 3] = [(0, "◉", "连接"), (1, "◈", "网络诊断"), (2, "⚙", "设置")];
+    let items: [(u8, Icon, &str); 3] = [
+        (0, Icon::Wifi, "连接"),
+        (1, Icon::NetworkDiag, "网络诊断"),
+        (2, Icon::Settings, "设置"),
+    ];
 
     let mut bar = view()
         .w_full()
@@ -219,9 +226,7 @@ pub fn segmented_tabs(
         .flex_row()
         .items_center()
         .justify_around()
-        .bg(move || state.tokens().surface_container.to_adaptive())
-        .border_t_1()
-        .border_t_color(move || state.tokens().outline_variant.with_alpha(90));
+        .bg(move || state.tokens().surface_container.to_adaptive());
 
     for (idx, icon, label) in items {
         let on_sel = on_select.clone();
@@ -231,7 +236,7 @@ pub fn segmented_tabs(
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(3.0))
+            .gap(px(4.0))
             .cursor_pointer()
             .test_id(&format!("tab-{idx}"))
             .label(label)
@@ -240,7 +245,7 @@ pub fn segmented_tabs(
                 view()
                     .w(px(56.0))
                     .h(px(32.0))
-                    .rounded(px(16.0))
+                    .rounded(px(99.0))
                     .items_center()
                     .justify_center()
                     .bg(move || {
@@ -251,19 +256,14 @@ pub fn segmented_tabs(
                             AdaptiveColor::TRANSPARENT
                         }
                     })
-                    .child(
-                        text(icon)
-                            .text_size(px(16.0))
-                            .font_weight(FontWeight::BOLD)
-                            .text_color(move || {
-                                let t = state.tokens();
-                                if state.active_tab.get() == idx {
-                                    t.on_secondary_container.to_adaptive()
-                                } else {
-                                    t.body_text.to_adaptive()
-                                }
-                            }),
-                    ),
+                    .child(vector_icon(icon, 21.0, move || {
+                        let t = state.tokens();
+                        if state.active_tab.get() == idx {
+                            t.on_secondary_container
+                        } else {
+                            t.body_text
+                        }
+                    })),
             )
             .child(
                 text(label)
@@ -284,7 +284,8 @@ pub fn segmented_tabs(
     bar
 }
 
-/// MD3E expressive button supporting `Primary`, `Tonal`, `OnTonal`, `Secondary`, `Ghost`, `Danger`.
+/// MD3E expressive button supporting optional leading vector `Icon`, connected
+/// corner groups, and explicit corner-radius override (e.g. `16px` squircle).
 #[allow(clippy::too_many_arguments)]
 pub fn action_button(
     state: AppState,
@@ -296,10 +297,58 @@ pub fn action_button(
     test_id: &str,
     on_press: impl Fn() + 'static,
 ) -> View {
+    action_button_full(
+        state, None, label, kind, height, pos, None, disabled, test_id, on_press,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn action_button_icon(
+    state: AppState,
+    icon: Icon,
+    label: impl IntoReactive<SharedString>,
+    kind: ButtonKind,
+    height: f32,
+    pos: GroupPos,
+    disabled: impl Fn() -> bool + 'static + Clone,
+    test_id: &str,
+    on_press: impl Fn() + 'static,
+) -> View {
+    action_button_full(
+        state,
+        Some(icon),
+        label,
+        kind,
+        height,
+        pos,
+        None,
+        disabled,
+        test_id,
+        on_press,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn action_button_full(
+    state: AppState,
+    icon: Option<Icon>,
+    label: impl IntoReactive<SharedString>,
+    kind: ButtonKind,
+    height: f32,
+    pos: GroupPos,
+    radius_override: Option<f32>,
+    disabled: impl Fn() -> bool + 'static + Clone,
+    test_id: &str,
+    on_press: impl Fn() + 'static,
+) -> View {
     let hovered = signal(false);
-    let (left_r, right_r) = pos.radii(height);
+    let (left_r, right_r) = match radius_override {
+        Some(r) => (r, r),
+        None => pos.radii(height),
+    };
     let disabled_bg = disabled.clone();
     let disabled_fg = disabled.clone();
+    let disabled_icon = disabled.clone();
     let disabled_click = disabled.clone();
     let disabled_hover = disabled.clone();
     let is_ghost = matches!(kind, ButtonKind::Ghost | ButtonKind::DangerGhost);
@@ -315,12 +364,20 @@ pub fn action_button(
         button_colors(&t, kind, hovered.get()).0.to_adaptive()
     };
 
-    let fg_fn = move || {
+    let fg_rgb = move || {
         let t = state.tokens();
         if disabled_fg() {
-            return t.outline.to_adaptive();
+            return t.outline;
         }
-        button_colors(&t, kind, hovered.get()).1.to_adaptive()
+        button_colors(&t, kind, hovered.get()).1
+    };
+
+    let fg_icon_rgb = move || {
+        let t = state.tokens();
+        if disabled_icon() {
+            return t.outline;
+        }
+        button_colors(&t, kind, hovered.get()).1
     };
 
     let border_fn = move || {
@@ -331,25 +388,22 @@ pub fn action_button(
         }
     };
 
-    let has_border = matches!(kind, ButtonKind::OnTonal | ButtonKind::Secondary);
-    let font_w = if matches!(
-        kind,
-        ButtonKind::Primary | ButtonKind::Tonal | ButtonKind::OnTonal | ButtonKind::Danger
-    ) {
-        FontWeight::SEMIBOLD
-    } else {
-        FontWeight::MEDIUM
-    };
+    let has_border = matches!(kind, ButtonKind::OnTonal);
+    let font_size = if height >= 52.0 { 16.0 } else { 14.0 };
+    let icon_size = if height >= 52.0 { 20.0 } else { 17.0 };
+    let pad_x = if is_ghost { 10.0 } else { 14.0 };
 
     let mut btn = view()
         .h(px(height))
-        .px(px(14.0))
+        .px(px(pad_x))
         .rounded_tl(px(left_r))
         .rounded_bl(px(left_r))
         .rounded_tr(px(right_r))
         .rounded_br(px(right_r))
+        .flex_row()
         .items_center()
         .justify_center()
+        .gap(px(7.0))
         .bg(bg_fn)
         .cursor_pointer()
         .test_id(test_id)
@@ -363,13 +417,19 @@ pub fn action_button(
             if !disabled_click() {
                 on_press();
             }
-        })
-        .child(
-            text(label)
-                .text_size(px(if height >= 48.0 { 15.0 } else { 13.0 }))
-                .font_weight(font_w)
-                .text_color(fg_fn),
-        );
+        });
+
+    if let Some(ic) = icon {
+        btn = btn.child(vector_icon(ic, icon_size, fg_icon_rgb));
+    }
+
+    btn = btn.child(
+        text(label)
+            .text_size(px(font_size))
+            .font_weight(FontWeight::SEMIBOLD)
+            .number_of_lines(1)
+            .text_color(move || fg_rgb().to_adaptive()),
+    );
 
     if has_border {
         btn = btn.border(px(1.0)).border_color(border_fn);
@@ -377,7 +437,9 @@ pub fn action_button(
     btn
 }
 
-/// Labeled MD3E filled text input with bottom underline indicator (audit finding C7).
+/// Exact MD3 Filled Text Field from `drcom-m3-expressive.pen` (`S1`/`S3`/`S8`):
+/// `56px` tall, `r: [4,4,0,0]`, `$surface-container-highest`, inner `12px` bold
+/// label above transparent input, and optional single-line inline trailing toggle.
 #[allow(clippy::too_many_arguments)]
 pub fn input_field(
     state: AppState,
@@ -390,17 +452,46 @@ pub fn input_field(
     on_change: impl Fn(&str) + 'static,
     on_submit: impl Fn(&str) + 'static,
 ) -> impl IntoElement {
+    input_field_with_action(
+        state,
+        label,
+        placeholder,
+        value,
+        masked,
+        el_ref,
+        test_id,
+        on_change,
+        on_submit,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn input_field_with_action(
+    state: AppState,
+    label: impl Into<String>,
+    placeholder: &str,
+    value: impl Fn() -> String + 'static,
+    masked: impl Fn() -> bool + 'static,
+    el_ref: Option<&ElementRef>,
+    test_id: &str,
+    on_change: impl Fn(&str) + 'static,
+    on_submit: impl Fn(&str) + 'static,
+    trailing: Option<View>,
+) -> impl IntoElement {
     let label_str: String = label.into();
     let focused = signal(false);
 
     let mut inp = nsh_base::input()
-        .flex_1()
-        .h(px(34.0))
-        .px(px(10.0))
+        .w_full()
+        .h(px(24.0))
+        .p(px(0.0))
+        .border(px(0.0))
+        .bg(AdaptiveColor::TRANSPARENT)
         .text_size(px(15.0))
         .text_color(move || state.tokens().heading_text.to_adaptive())
         .placeholder(placeholder)
-        .placeholder_color(move || state.tokens().body_text.with_alpha(170))
+        .placeholder_color(move || state.tokens().body_text.with_alpha(150))
         .value(value)
         .masked(masked)
         .test_id(test_id)
@@ -413,35 +504,80 @@ pub fn input_field(
         inp = inp.element_ref(r);
     }
 
-    let mut root = view().w_full().gap(px(4.0));
+    let mut col = view().flex_1().min_w(px(0.0)).gap(px(1.0));
     if !label_str.is_empty() {
-        root = root.child(
+        col = col.child(
             text(label_str)
                 .text_size(px(12.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(move || state.tokens().body_text.to_adaptive()),
+                .font_weight(FontWeight::BOLD)
+                .number_of_lines(1)
+                .text_color(move || {
+                    let t = state.tokens();
+                    if focused.get() {
+                        t.on_primary_container.to_adaptive()
+                    } else {
+                        t.body_text.to_adaptive()
+                    }
+                }),
         );
     }
+    col = col.child(inp);
 
-    root.child(
-        view()
-            .w_full()
-            .flex_row()
-            .items_center()
-            .bg(move || state.tokens().surface_container_highest.to_adaptive())
-            .rounded_tl(px(radii::SEGMENT_INNER))
-            .rounded_tr(px(radii::SEGMENT_INNER))
-            .border_b(move || if focused.get() { px(2.0) } else { px(1.0) })
-            .border_b_color(move || {
-                let t = state.tokens();
-                if focused.get() {
-                    t.accent.to_adaptive()
+    let mut box_row = view()
+        .w_full()
+        .h(px(56.0))
+        .flex_row()
+        .items_center()
+        .gap(px(8.0))
+        .pl(px(16.0))
+        .pr(px(12.0))
+        .bg(move || state.tokens().surface_container_highest.to_adaptive())
+        .rounded_tl(px(radii::SEGMENT_INNER))
+        .rounded_tr(px(radii::SEGMENT_INNER))
+        .rounded_bl(px(0.0))
+        .rounded_br(px(0.0))
+        .border_b(move || if focused.get() { px(2.0) } else { px(1.0) })
+        .border_b_color(move || {
+            let t = state.tokens();
+            if focused.get() {
+                t.accent.to_adaptive()
+            } else {
+                t.outline.to_adaptive()
+            }
+        })
+        .child(col);
+
+    if let Some(action) = trailing {
+        box_row = box_row.child(action);
+    }
+    box_row
+}
+
+/// Inline single-line `"显示"` / `"隐藏"` chip rendered inside `input_field_with_action`.
+pub fn password_toggle_chip(state: AppState) -> View {
+    view()
+        .min_w(px(52.0))
+        .h(px(36.0))
+        .px(px(10.0))
+        .rounded(px(99.0))
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .test_id("btn-toggle-pw")
+        .on_press(move || state.show_password.update(|v| *v = !*v))
+        .child(
+            text(move || {
+                if state.show_password.get() {
+                    "隐藏"
                 } else {
-                    t.body_text.to_adaptive()
+                    "显示"
                 }
             })
-            .child(inp),
-    )
+            .text_size(px(14.0))
+            .font_weight(FontWeight::BOLD)
+            .number_of_lines(1)
+            .text_color(move || state.tokens().on_primary_container.to_adaptive()),
+        )
 }
 
 /// MD3E segmented vertical sub-panel (`20px` outer cap, `4px` inner corner, `2px` stack gap).
@@ -463,42 +599,61 @@ pub fn sub_panel(
     .child(child)
 }
 
-/// Key-value row inside a segmented `SubPanel`.
+/// Key-value row inside a segmented `SubPanel`, with optional leading vector icon.
 pub fn info_row(
     state: AppState,
     pos: SegmentPos,
     label: &'static str,
     value: impl IntoReactive<SharedString>,
 ) -> impl IntoElement {
-    sub_panel(
-        state,
-        pos,
-        7.0,
-        12.0,
+    info_row_icon(state, pos, None, label, value, 34.0)
+}
+
+pub fn info_row_icon(
+    state: AppState,
+    pos: SegmentPos,
+    icon: Option<Icon>,
+    label: &'static str,
+    value: impl IntoReactive<SharedString>,
+    height: f32,
+) -> impl IntoElement {
+    let mut left = view().flex_row().items_center().gap(px(10.0));
+    if let Some(ic) = icon {
+        left = left.child(vector_icon(ic, 18.0, move || state.tokens().body_text));
+    }
+    left = left.child(
+        text(label)
+            .text_size(px(14.0))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(move || state.tokens().body_text.to_adaptive()),
+    );
+
+    apply_segment_corners(
         view()
             .w_full()
+            .min_h(px(height))
+            .bg(move || state.tokens().surface_subtle.to_adaptive())
+            .px(px(14.0))
+            .py(px(6.0))
             .flex_row()
             .items_center()
             .justify_between()
             .gap(px(8.0))
-            .child(
-                text(label)
-                    .text_size(px(12.5))
-                    .text_color(move || state.tokens().body_text.to_adaptive()),
-            )
+            .child(left)
             .child(
                 text(value)
                     .flex_1()
                     .text_right()
-                    .text_size(px(12.5))
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(px(14.0))
+                    .font_weight(FontWeight::SEMIBOLD)
                     .text_color(move || state.tokens().heading_text.to_adaptive())
-                    .number_of_lines(2),
+                    .number_of_lines(1),
             ),
+        pos,
     )
 }
 
-/// MD3E `SwitchRow` with 52×32 pill track, ≥ 3.0:1 unchecked outline (audit C6).
+/// Exact MD3E `SwitchRow` (`52×32` pill track, crisp check icon inside active thumb).
 #[allow(clippy::too_many_arguments)]
 pub fn switch_row(
     state: AppState,
@@ -514,20 +669,21 @@ pub fn switch_row(
     let checked_thumb = checked.clone();
     let checked_border = checked.clone();
     let checked_click = checked.clone();
+    let checked_icon = checked.clone();
     let disabled_click = disabled.clone();
     let disabled_op = disabled.clone();
 
-    let mut label_col = view().flex_1().gap(px(2.0)).child(
+    let mut label_col = view().flex_1().gap(px(1.0)).child(
         text(title)
-            .text_size(px(13.0))
+            .text_size(px(14.0))
             .font_weight(FontWeight::MEDIUM)
-            .text_color(move || state.tokens().heading_text.to_adaptive()),
+            .text_color(move || state.tokens().body_text.to_adaptive()),
     );
     if let Some(sub) = subtitle {
         label_col = label_col.child(
             text(sub)
                 .text_size(px(11.5))
-                .text_color(move || state.tokens().body_text.to_adaptive()),
+                .text_color(move || state.tokens().body_text.with_alpha(200)),
         );
     }
 
@@ -537,7 +693,7 @@ pub fn switch_row(
     let track = view()
         .w(px(52.0))
         .h(px(32.0))
-        .rounded(px(16.0))
+        .rounded(px(99.0))
         .px(px(4.0))
         .flex_row()
         .items_center()
@@ -560,10 +716,12 @@ pub fn switch_row(
         })
         .child(
             view()
-                .ml(move || if checked_thumb() { px(19.0) } else { px(0.0) })
-                .w(move || if checked_w() { px(22.0) } else { px(16.0) })
-                .h(move || if checked_h() { px(22.0) } else { px(16.0) })
-                .rounded(px(11.0))
+                .ml(move || if checked_thumb() { px(17.0) } else { px(0.0) })
+                .w(move || if checked_w() { px(24.0) } else { px(16.0) })
+                .h(move || if checked_h() { px(24.0) } else { px(16.0) })
+                .rounded(px(99.0))
+                .items_center()
+                .justify_center()
                 .bg(move || {
                     let t = state.tokens();
                     if checked_bg() {
@@ -571,16 +729,20 @@ pub fn switch_row(
                     } else {
                         t.outline.to_adaptive()
                     }
-                }),
+                })
+                .child(when(checked_icon, move || {
+                    vector_icon(Icon::Check, 13.0, move || state.tokens().accent)
+                })),
         );
 
+    let min_h = if subtitle.is_some() { 46.0 } else { 40.0 };
     apply_segment_corners(
         view()
             .w_full()
-            .min_h(px(48.0))
+            .min_h(px(min_h))
             .bg(move || state.tokens().surface_subtle.to_adaptive())
             .px(px(14.0))
-            .py(px(8.0))
+            .py(px(if subtitle.is_some() { 6.0 } else { 4.0 }))
             .flex_row()
             .items_center()
             .justify_between()
@@ -599,8 +761,7 @@ pub fn switch_row(
     )
 }
 
-/// Low-CPU MD3E capsule `ProgressStrip` replacing the 33ms SVG `Wave`.
-/// Respects `reduced_motion` (renders strictly static bar when enabled).
+/// Low-CPU MD3E capsule `ProgressStrip` respecting `reduced_motion`.
 pub fn progress_strip(
     state: AppState,
     fraction: impl Fn() -> Option<f32> + 'static + Clone,
@@ -660,11 +821,9 @@ pub fn mac_mismatch_banner(
         .flex_row()
         .items_center()
         .gap(px(8.0))
-        .child(
-            text("⚠")
-                .text_size(px(14.0))
-                .text_color(move || state.tokens().on_warning_container.to_adaptive()),
-        )
+        .child(vector_icon(Icon::Warning, 18.0, move || {
+            state.tokens().on_warning_container
+        }))
         .child(
             text(message)
                 .flex_1()
@@ -707,132 +866,115 @@ pub fn balance_pill(state: AppState) -> impl IntoElement {
         )
 }
 
-/// Collapsible failure card shown on `ConnectView` when the last attempt failed.
+/// Collapsible failure card matching Pencil S3 (`44×44` error scallop + error-container card).
 pub fn failure_banner(state: AppState) -> impl IntoElement {
     view()
         .w_full()
-        .bg(move || state.tokens().error_container.to_adaptive())
-        .rounded(px(radii::CARD))
-        .px(px(13.0))
-        .py(px(11.0))
-        .gap(px(6.0))
+        .gap(px(8.0))
         .child(
             view()
                 .w_full()
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .gap(px(6.0))
+                .gap(px(10.0))
+                .child(scallop_emblem(
+                    Icon::Warning,
+                    44.0,
+                    move || state.tokens().error_container,
+                    move || state.tokens().on_error_container,
+                ))
                 .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap(px(6.0))
-                        .child(
-                            text("上次失败")
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(move || {
-                                    state.tokens().on_error_container.to_adaptive()
-                                }),
-                        )
-                        .child(when(
-                            move || !state.snapshot.get().failure.source.is_empty(),
-                            move || {
-                                view()
-                                    .px(px(7.0))
-                                    .py(px(2.0))
-                                    .rounded(px(10.0))
-                                    .bg(move || state.tokens().surface_background.to_adaptive())
-                                    .child(
-                                        text(move || state.snapshot.get().failure.source)
-                                            .text_size(px(11.0))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(move || {
-                                                state.tokens().heading_text.to_adaptive()
-                                            }),
-                                    )
-                            },
-                        )),
+                    text("连接失败")
+                        .flex_1()
+                        .text_size(px(24.0))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(move || state.tokens().heading_text.to_adaptive()),
                 )
                 .child(
                     view()
+                        .h(px(36.0))
+                        .px(px(12.0))
+                        .rounded(px(99.0))
+                        .bg(move || state.tokens().surface_subtle.to_adaptive())
                         .flex_row()
                         .items_center()
-                        .gap(px(6.0))
-                        .child(when(
-                            move || state.snapshot.get().failure.arrears,
-                            move || {
-                                action_button(
-                                    state,
-                                    "去缴费",
-                                    ButtonKind::Primary,
-                                    28.0,
-                                    GroupPos::Single,
-                                    || false,
-                                    "btn-failure-pay",
-                                    move || state.open_pay_url(),
-                                )
-                            },
-                        ))
+                        .gap(px(4.0))
+                        .cursor_pointer()
+                        .on_press(move || state.failure_expanded.update(|v| *v = !*v))
                         .child(
-                            view()
-                                .h(px(28.0))
-                                .px(px(8.0))
-                                .rounded(px(14.0))
-                                .items_center()
-                                .justify_center()
-                                .cursor_pointer()
-                                .on_press(move || state.failure_expanded.update(|v| *v = !*v))
-                                .child(
-                                    text(move || {
-                                        if state.failure_expanded.get() {
-                                            "收起"
-                                        } else {
-                                            "详情"
-                                        }
-                                    })
-                                    .text_size(px(12.0))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(move || {
-                                        state.tokens().on_error_container.to_adaptive()
-                                    }),
-                                ),
+                            text(move || {
+                                if state.failure_expanded.get() {
+                                    "收起"
+                                } else {
+                                    "详情"
+                                }
+                            })
+                            .text_size(px(13.0))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || state.tokens().body_text.to_adaptive()),
                         ),
                 ),
         )
         .child(
-            text(move || state.snapshot.get().failure.message)
-                .text_size(px(12.5))
-                .text_color(move || state.tokens().on_error_container.to_adaptive()),
-        )
-        .child(when(
-            move || state.failure_expanded.get(),
-            move || {
-                view()
-                    .pt(px(4.0))
-                    .gap(px(2.0))
-                    .border_t_1()
-                    .border_t_color(move || state.tokens().on_error_container.with_alpha(55))
-                    .child(
-                        text(move || {
-                            let f = state.snapshot.get().failure;
-                            format!(
-                                "代码：{}  ·  阶段：{}  ·  耗时：{}",
-                                f.code, f.stage, f.duration
+            view()
+                .w_full()
+                .bg(move || state.tokens().error_container.to_adaptive())
+                .rounded(px(radii::ENTRY))
+                .px(px(16.0))
+                .py(px(12.0))
+                .gap(px(6.0))
+                .child(
+                    text(move || state.snapshot.get().failure.message)
+                        .text_size(px(14.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || state.tokens().on_error_container.to_adaptive()),
+                )
+                .child(when(
+                    move || state.failure_expanded.get(),
+                    move || {
+                        view()
+                            .gap(px(2.0))
+                            .child(
+                                text(move || state.snapshot.get().failure.code)
+                                    .text_size(px(13.0))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(move || {
+                                        state.tokens().on_error_container.to_adaptive()
+                                    }),
                             )
-                        })
-                        .text_size(px(11.5))
-                        .text_color(move || state.tokens().on_error_container.to_adaptive()),
-                    )
-                    .child(
-                        text(move || {
-                            let f = state.snapshot.get().failure;
-                            format!("{}  ·  {}", f.retry, f.time)
-                        })
-                        .text_size(px(11.5))
-                        .text_color(move || state.tokens().on_error_container.to_adaptive()),
-                    )
-            },
-        ))
+                            .child(
+                                text(move || {
+                                    let f = state.snapshot.get().failure;
+                                    format!("{}  ·  {}  ·  {}", f.stage, f.duration, f.retry)
+                                })
+                                .text_size(px(12.0))
+                                .text_color(move || {
+                                    state.tokens().on_error_container.to_adaptive()
+                                }),
+                            )
+                            .child(
+                                text(move || state.snapshot.get().failure.time)
+                                    .text_size(px(12.0))
+                                    .text_color(move || {
+                                        state.tokens().on_error_container.to_adaptive()
+                                    }),
+                            )
+                    },
+                ))
+                .child(when(
+                    move || state.snapshot.get().failure.arrears,
+                    move || {
+                        action_button(
+                            state,
+                            "去缴费",
+                            ButtonKind::Primary,
+                            32.0,
+                            GroupPos::Single,
+                            || false,
+                            "btn-failure-pay",
+                            move || state.open_pay_url(),
+                        )
+                    },
+                )),
+        )
 }

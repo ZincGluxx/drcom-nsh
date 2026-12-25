@@ -379,13 +379,13 @@ pub fn derive_tokens(seed: Rgb, dark: bool) -> ThemeTokens {
 
     let (on_tonal_btn_bg, on_tonal_btn_hover, on_tonal_btn_fg, on_tonal_btn_border) = if dark {
         (
+            win,
             cont_hi,
-            cont_hi.mix(on_primary_container, 0.88),
-            heading_text,
+            accent,
             on_primary_container.mix(cont_hi, 0.30),
         )
     } else {
-        (surf, sub, on_primary_container, outline_variant)
+        (win, sub, accent, outline_variant)
     };
 
     ThemeTokens {

@@ -452,16 +452,100 @@ fn adapter_choices_from_snapshot(snap: &Snapshot) -> Vec<AdapterChoice> {
     }
 }
 
+/// Optional demo overrides used exclusively when `--preview` is passed.
+#[derive(Debug, Clone, Default)]
+pub struct PreviewConfig {
+    pub initial_tab: u8,
+    pub open_appearance: bool,
+    pub online: bool,
+    pub adapter: bool,
+}
+
+impl PreviewConfig {
+    pub fn from_args(args: &[String]) -> Self {
+        let mut cfg = Self::default();
+        for arg in args {
+            match arg.as_str() {
+                "--preview-online" => {
+                    cfg.online = true;
+                    cfg.adapter = true;
+                }
+                "--preview-adapter" => cfg.adapter = true,
+                "--preview-tab=connect" => cfg.initial_tab = 0,
+                "--preview-tab=network" => cfg.initial_tab = 1,
+                "--preview-tab=settings" => cfg.initial_tab = 2,
+                "--preview-tab=appearance" => {
+                    cfg.initial_tab = 2;
+                    cfg.open_appearance = true;
+                }
+                _ => {}
+            }
+        }
+        cfg
+    }
+}
+
+/// Applies `--preview-adapter` / `--preview-online` demo data onto an isolated snapshot.
+pub fn apply_preview_snapshot(mut snap: Snapshot, cfg: &PreviewConfig) -> Snapshot {
+    if cfg.adapter || cfg.online {
+        snap.adapter.available = true;
+        snap.adapter.name = "以太网 · Realtek PCIe GbE".into();
+        snap.adapter.ipv4 = "10.0.0.9".into();
+        snap.adapter.mac = "AA:BB:CC:DD:EE:66".into();
+        snap.adapter.gateway = "10.0.0.1".into();
+        snap.adapter.dns = "202.198.16.1, 202.198.16.2".into();
+        snap.adapter.ipv6 = "2001:da8::9".into();
+        snap.connection.detail = "网卡已就绪，输入账号和密码即可连接".into();
+    }
+    if cfg.online {
+        snap.connection.phase = drcom_service::ConnectionPhase::Connected;
+        snap.connection.state_text = "已连接".into();
+        snap.connection.detail = "已连接，正在保持在线".into();
+        snap.connection.online = true;
+        snap.connection.session_active = true;
+        snap.connection.online_seconds = Some(754);
+        snap.connection.online_duration = "12 分 34 秒".into();
+        snap.settings.username = "202600001".into();
+        snap.settings.auto_login = true;
+        snap.settings.auto_reconnect = true;
+        snap.settings.start_with_windows = Some(false);
+        snap.balance.available = true;
+        snap.balance.estimated_yuan = 160;
+        snap.balance.display = "预计余额  160 元".into();
+        snap.balance.note = "余额记录于 2026 年 10 月 · 2 月和 7 月免扣".into();
+        snap.balance.status = 1;
+        snap.balance.account_bound = true;
+        snap.balance.source = "local".into();
+        snap.probe.campus = "可达 · 2 ms".into();
+        snap.probe.ipv4 = "正常".into();
+        snap.probe.ipv6 = "可达".into();
+        snap.probe.campus_state = 1;
+        snap.probe.ipv4_state = 1;
+        snap.probe.ipv6_state = 1;
+        snap.probe.checked_at = Some("10:26 检测".into());
+        snap.campus_page = "校园网和外网均可用".into();
+    }
+    snap
+}
+
 fn format_feedback_message(raw: &str) -> String {
     match raw {
         "settings_saved" => "已保存设置".into(),
         "password_cleared" => "已清除保存的密码".into(),
         other if other.trim_start().starts_with('{') => {
-            if other.contains("\"self_service_imported\"") {
-                "已导入自助平台资料".into()
-            } else {
-                other.to_owned()
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(other)
+                && val.get("kind").and_then(|v| v.as_str()) == Some("self_service_imported")
+            {
+                if let Some(err) = val
+                    .get("save_error")
+                    .and_then(|v| v.as_str())
+                    .filter(|s| !s.is_empty())
+                {
+                    return format!("已导入自助平台资料（保存提示：{err}）");
+                }
+                return "已导入自助平台资料".into();
             }
+            other.to_owned()
         }
         other => other.to_owned(),
     }

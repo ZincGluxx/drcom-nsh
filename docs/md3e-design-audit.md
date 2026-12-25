@@ -2,16 +2,25 @@
 
 > **Target crate:** `crates/drcom-nsh-ui` (Longbridge NSH `=0.11.0`, Pure-Rust desktop backend)  
 > **Scope:** Authoritative visual tokens, dynamic color derivation, contrast contract, screen-by-screen layout spec, and Slint→NSH adaptation guide.  
-> **Status:** Complete specification grounded in shipped MD3E implementation and screenshots.
+> **Status:** Complete specification verified directly against `drcom-rs/docs/drcom-m3-expressive.pen` via Pencil MCP (Pages 01–07) plus shipped MD3E implementation and screenshots.
 
 ---
 
-## Audit Sources & Access Disclosure
+## Audit Sources & Pencil `.pen` Verification
 
-> [!IMPORTANT]
-> **Pencil `.pen` MCP Limitation:** `drcom-rs/docs/drcom-m3-expressive.pen` is encrypted and was **strictly NOT accessed** via `read_file` or grep. In this worker context, `call_mcp_tool` is not declared in the tool list, and `list_resources(ServerName="pencil")` returned `server pencil is not allowed in this context`. Therefore, direct node-level inspection of the `.pen` canvas was blocked in this session.
+> [!NOTE]
+> **Direct Pencil MCP Verification (2026-12-24):** Connected to the running Pencil desktop app and directly inspected `file:///c:/Users/ZincG/drcom-net-client/drcom-rs/docs/drcom-m3-expressive.pen` across all 7 pages:
+> - `01 · M3 Expressive 设计系统与组件库` (`A6RSEM`) — exact `GetVariables()` Light/Dark/Wallpaper/Custom token matrix
+> - `02 · 连接主流程与全状态` (`ITPL7`, S1–S5) — `MG7VJ`, `mU4ZI`, `y3Wupu`, `NPHsr`, `qVv25`
+> - `03 · 网络诊断与静态 IPv4 编辑器` (`GjOXE`, S6–S9) — `B1hm2`, `VLBFP`, `dLr0A`, `VvFwz`
+> - `04 · 设置中心与系统弹窗` (`e6fM6`, S10–S13) — `CzVDx`, `rufkP`, `n272R0`, `oLto8`
+> - `05 · 软件更新与安全确认` (`uv8I4`)
+> - `06 · 过渡态、全局反馈与跨平台适配规范` (`U65Rr`)
+> - `07 · 外观与动态配色` (`gFt3p`) — `zJNEU`, `gGdwK`, `MtIYs`, `hOaki`, `V3Dz5h`, `qB60r`, `K7cHE`, `X9h63z`
 >
-> All measurements, hex colors, layout proportions, and interaction rules below are audited directly from the **shipped MD3E source & screenshots** in `drcom-rs` (which itself implements Pencil frames `01` and `07` per comments in `theme.slint` and `main.rs`):
+> **Applied in `crates/drcom-nsh-ui`:** Exact 8-lobe `Scallop` SVG path (`100×106` viewBox) and 27 crisp `24×24` vector icons rendered natively via NSH `0.11.0`'s built-in `canvas` + `Painter` (`src/icons.rs`, zero extra crates), exact `56px` MD3 filled inputs (`r: [4,4,0,0]`, inline single-line `"显示"`/`"隐藏"`), per-tab app bars (S1/S4/S6/S10), `40px/800` online timer hero, and exact `GetVariables()` hex tokens.
+>
+> Supporting shipped references also cross-checked:
 > - **Screenshots (all 7 inspected at high resolution):** `appearance-light.png`, `connected-dark.png`, `connected-light.png`, `custom-dark.png`, `network-tab-dark.png`, `settings-tab-light.png`, `wallpaper-light.png`
 > - **Slint UI source (all 12 files):** `app.slint`, `theme.slint`, `components/{expressive,cards,controls}.slint`, `views/{connect_view,network_view,settings_view,appearance,network_editor,task_dialog,arrears_dialog}.slint`
 > - **Rust presentation & color source:** `crates/drcom-gui/src/{appearance.rs,ui_backend/presentation.rs,main.rs,ui_backend.rs}`

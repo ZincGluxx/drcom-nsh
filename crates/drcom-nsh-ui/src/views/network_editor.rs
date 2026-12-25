@@ -3,7 +3,10 @@
 use drcom_service::Command;
 use nsh_core::prelude::*;
 
-use crate::components::{ButtonKind, GroupPos, action_button, input_field, mac_mismatch_banner};
+use crate::components::{
+    ButtonKind, GroupPos, action_button, action_button_icon, input_field, mac_mismatch_banner,
+};
+use crate::icons::{Icon, vector_icon};
 use crate::ipc_client::BackendClient;
 use crate::state::{AppState, TaskDialogKind};
 
@@ -15,33 +18,44 @@ pub fn network_editor_view(state: AppState, client: BackendClient) -> impl IntoE
 
     let header = view()
         .w_full()
+        .h(px(40.0))
         .flex_row()
         .items_center()
         .justify_between()
-        .gap(px(8.0))
-        .child(view().w(px(72.0)).child(action_button(
-            state,
-            "← 返回",
-            ButtonKind::Tonal,
-            34.0,
-            GroupPos::Single,
-            move || state.snapshot.get().network_editor.busy,
-            "btn-editor-back",
-            move || c_back.execute(Command::CloseNetworkEditor),
-        )))
+        .gap(px(10.0))
+        .child(
+            view()
+                .w(px(36.0))
+                .h(px(36.0))
+                .rounded(px(99.0))
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .test_id("btn-editor-back")
+                .on_press(move || {
+                    if !state.snapshot.get_untracked().network_editor.busy {
+                        c_back.execute(Command::CloseNetworkEditor);
+                    }
+                })
+                .child(vector_icon(Icon::ArrowBack, 22.0, move || {
+                    state.tokens().accent
+                })),
+        )
         .child(
             text("编辑 IPv4")
                 .flex_1()
-                .text_size(px(20.0))
+                .text_size(px(22.0))
                 .font_weight(FontWeight::BOLD)
                 .text_color(move || state.tokens().heading_text.to_adaptive()),
         )
         .child(
             view()
+                .h(px(28.0))
                 .px(px(10.0))
-                .py(px(4.0))
-                .rounded(px(12.0))
-                .bg(move || state.tokens().secondary_container.to_adaptive())
+                .rounded(px(99.0))
+                .items_center()
+                .justify_center()
+                .bg(move || state.tokens().surface_container.to_adaptive())
                 .child(
                     text(move || {
                         let n = state.snapshot.get().network_editor.adapter_name;
@@ -51,9 +65,9 @@ pub fn network_editor_view(state: AppState, client: BackendClient) -> impl IntoE
                             n
                         }
                     })
-                    .text_size(px(11.0))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(move || state.tokens().on_secondary_container.to_adaptive())
+                    .text_size(px(12.0))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || state.tokens().body_text.to_adaptive())
                     .number_of_lines(1),
                 ),
         );
@@ -155,11 +169,12 @@ pub fn network_editor_view(state: AppState, client: BackendClient) -> impl IntoE
         .w_full()
         .flex_row()
         .gap(px(8.0))
-        .child(view().flex_1().child(action_button(
+        .child(view().flex_1().child(action_button_icon(
             state,
+            Icon::Check,
             "应用 IPv4 设置",
             ButtonKind::Primary,
-            46.0,
+            48.0,
             GroupPos::Single,
             move || {
                 let e = state.snapshot.get().network_editor;

@@ -12,8 +12,6 @@ authors = ["ZincGlux"]
 [workspace.dependencies]
 drcom-core = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
 drcom-service = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
-drcom-ipc = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
-drcom-update = { git = "https://github.com/ZincGluxx/drcom-rs.git", rev = "98315d8477829bd22f8c82a99746d74ef2ef0788" }
 drcom-nsh-proto = { path = "crates/drcom-nsh-proto" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

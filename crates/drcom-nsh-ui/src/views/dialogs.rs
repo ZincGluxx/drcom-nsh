@@ -4,7 +4,10 @@
 use drcom_service::Command;
 use nsh_core::prelude::*;
 
-use crate::components::{ButtonKind, GroupPos, SegmentPos, action_button, switch_row, tonal_panel};
+use crate::components::{
+    ButtonKind, GroupPos, SegmentPos, action_button, action_button_icon, switch_row, tonal_panel,
+};
+use crate::icons::{Icon, scallop_emblem, vector_icon};
 use crate::ipc_client::BackendClient;
 use crate::state::{AppState, TaskDialogKind};
 use crate::theme::{ThemeTokens, radii};
@@ -49,20 +52,9 @@ pub fn task_dialog_overlay(state: AppState, client: BackendClient) -> impl IntoE
                 .flex_row()
                 .items_center()
                 .gap(px(10.0))
-                .child(
-                    view()
-                        .w(px(36.0))
-                        .h(px(36.0))
-                        .rounded(px(12.0))
-                        .bg(move || state.tokens().primary_container.to_adaptive())
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            text("◈").text_size(px(17.0)).text_color(move || {
-                                state.tokens().on_primary_container.to_adaptive()
-                            }),
-                        ),
-                )
+                .child(vector_icon(Icon::Download, 24.0, move || {
+                    state.tokens().accent
+                }))
                 .child(
                     text(title)
                         .text_size(px(20.0))
@@ -341,66 +333,69 @@ pub fn arrears_dialog_modal(state: AppState) -> impl IntoElement {
                 .bg(move || state.tokens().surface_container_high.to_adaptive())
                 .p(px(20.0))
                 .gap(px(12.0))
-                .child(
-                    view()
-                        .w(px(52.0))
-                        .h(px(52.0))
-                        .rounded(px(18.0))
-                        .bg(move || state.tokens().error_container.to_adaptive())
-                        .items_center()
-                        .justify_center()
-                        .child(
-                            text("⚠").text_size(px(24.0)).text_color(move || {
-                                state.tokens().on_error_container.to_adaptive()
-                            }),
-                        ),
-                )
+                .child(scallop_emblem(
+                    Icon::Wallet,
+                    64.0,
+                    move || state.tokens().error_container,
+                    move || state.tokens().on_error_container,
+                ))
                 .child(
                     text(move || state.arrears_title.get())
-                        .text_size(px(19.0))
-                        .font_weight(FontWeight::BOLD)
+                        .text_size(px(22.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(move || state.tokens().heading_text.to_adaptive()),
                 )
                 .child(
                     text(move || state.arrears_message.get())
-                        .text_size(px(13.0))
+                        .text_size(px(14.0))
                         .text_color(move || state.tokens().body_text.to_adaptive()),
                 )
                 .child(
                     view()
                         .w_full()
+                        .h(px(48.0))
                         .rounded(px(radii::SUBPANEL))
-                        .bg(move || state.tokens().surface_subtle.to_adaptive())
-                        .border_1()
-                        .border_color(move || state.tokens().outline_variant.to_adaptive())
-                        .px(px(10.0))
-                        .py(px(8.0))
+                        .bg(move || state.tokens().surface_background.to_adaptive())
+                        .px(px(12.0))
+                        .flex_row()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(vector_icon(Icon::Public, 16.0, move || {
+                            state.tokens().accent
+                        }))
                         .child(
                             text(move || state.arrears_pay_url.get())
-                                .text_size(px(11.5))
-                                .text_color(move || state.tokens().accent.to_adaptive()),
-                        ),
+                                .flex_1()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || state.tokens().accent.to_adaptive())
+                                .number_of_lines(1),
+                        )
+                        .child(vector_icon(Icon::OpenInNew, 14.0, move || {
+                            state.tokens().body_text
+                        })),
                 )
                 .child(
                     view()
                         .w_full()
                         .flex_row()
                         .gap(px(8.0))
-                        .child(view().flex_1().child(action_button(
+                        .child(view().w(px(96.0)).child(action_button(
                             state,
                             "关闭",
-                            ButtonKind::Secondary,
-                            42.0,
+                            ButtonKind::OnTonal,
+                            48.0,
                             GroupPos::Single,
                             || false,
                             "btn-arrears-close",
                             move || state.arrears_visible.set(false),
                         )))
-                        .child(view().flex_1().child(action_button(
+                        .child(view().flex_1().child(action_button_icon(
                             state,
+                            Icon::OpenInNew,
                             "前往缴费",
                             ButtonKind::Primary,
-                            42.0,
+                            48.0,
                             GroupPos::Single,
                             || false,
                             "btn-arrears-pay",
